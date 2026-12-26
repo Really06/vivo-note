@@ -18,6 +18,8 @@ const (
 	CodeUnauthorized = 401   // 重新登录
 	CodeConflict     = 50000 // lastUpdateCount 过期
 	CodeDuplicate    = 50300 // 唯一键冲突
+
+	CodeDuplicateVersion = 50303 // 这个历史版本已经上报过
 )
 
 // APIError 是服务端返回的业务错误（code != 0）。

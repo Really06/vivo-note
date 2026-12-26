@@ -94,6 +94,7 @@ type Engine struct {
 	changedAll   bool
 	flushed      time.Time
 	backfillAt   time.Time // 补拉失败后，此时间之前不再尝试
+	leaving      bool      // 正在退出：历史版本不等编辑停下就上报
 }
 
 // New 创建引擎。SetClient 之前只提供离线状态。
@@ -265,7 +266,10 @@ func (e *Engine) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-e.stop:
-			if n, err := e.st.PendingCount(); err != nil || n > 0 {
+			n, err := e.st.PendingCount()
+			h, _ := e.st.DueHistory(time.Now(), true, 1)
+			if err != nil || n > 0 || len(h) > 0 {
+				e.leaving = true
 				e.run(ctx)
 			}
 			return
@@ -315,7 +319,11 @@ func (e *Engine) run(parent context.Context) {
 	}
 
 	e.odd = 0
-	e.end(parent, s, e.round(s.ctx, s.api), true)
+	err := e.round(s.ctx, s.api)
+	if err == nil {
+		e.reportHistory(s.ctx, s.api)
+	}
+	e.end(parent, s, err, true)
 }
 
 // end 结束一次工作：更新状态并安排下一轮。full 表示是完整的一轮同步。

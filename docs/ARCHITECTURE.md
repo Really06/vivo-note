@@ -126,6 +126,15 @@ function createEditor(el: HTMLElement, opts: {onChange(): void; onState(s: Toolb
 
 - 若 `parse → serialize` 与原文语义不等（`lossless=false`），该笔记强制只读，保证不丢数据。
 
+## 历史版本上报
+
+vivo 的历史版本由客户端主动上报，云端每条笔记只留最新 10 个。`internal/store/history.go` 记录要上报的内容，`internal/syncer/history.go` 在每轮同步成功后上报：
+
+- 标题或正文推送成功时，在同一事务里记下推送的内容和这段编辑之前的内容（`history` 表，每条笔记一行）。
+- 停止编辑 10 分钟、连续编辑满 30 分钟或退出程序时上报。不像网页端那样每次离开笔记都上报，以免挤掉手机留下的版本。
+- 先补报改动前的内容，再报改动后的内容；与前一版相同的跳过。
+- 只是附加功能：断网留到下次；被拒绝则间隔加倍，5 次后放弃。都不影响同步状态。笔记被加密或永久删除时，待上报的明文一并删除。
+
 ## 安装程序
 
 `installer/VivoNote.iss`（Inno Setup）负责界面和文件，其余由 `VivoNote.exe setup <命令>`（`internal/setup`）完成：

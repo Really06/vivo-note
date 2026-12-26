@@ -321,6 +321,9 @@ func applyNote(tx *sql.Tx, r *vivo.Note, ch *Changes) error {
 		if _, err := tx.Exec("DELETE FROM agent_backups WHERE note_guid=?", n.GUID); err != nil {
 			return err
 		}
+		if err := dropHistory(tx, n.GUID); err != nil {
+			return err
+		}
 	}
 	if err := putRemote(tx, n, before); err != nil {
 		return err
@@ -345,6 +348,11 @@ func applyGone(tx *sql.Tx, guid string, deleted int, ch *Changes) error {
 	}
 	if n.BaseDeleted == deleted || n.BaseDeleted == vivo.DeletedExpunged {
 		return nil
+	}
+	if deleted == vivo.DeletedExpunged {
+		if err := dropHistory(tx, guid); err != nil {
+			return err
+		}
 	}
 	before := n.visible()
 	restoring := isNormal(n.Deleted) && !isNormal(n.BaseDeleted) // 本地正要恢复，远端却永久删除了
@@ -419,6 +427,12 @@ func (s *Store) Resolve(t ContentTask, content string) (ch Changes, err error) {
 		localT, localC := n.Title != n.BaseTitle, !sameHTML(n.Content, n.BaseContent)
 		remoteT := rt != n.BaseTitle && !(n.Sent && rt == n.SentTitle)
 		remoteC := !sameHTML(content, n.BaseContent) && !(n.Sent && sameHTML(content, n.SentContent))
+		if n.Sent && rt == n.SentTitle && sameHTML(content, n.SentContent) && (rt != n.BaseTitle || !sameHTML(content, n.BaseContent)) {
+			// 推送其实成功了，只是没收到结果
+			if err := addHistory(tx, &Note{GUID: n.GUID, Title: rt, Content: content, UpdateTime: n.UpdateTime}, n); err != nil {
+				return err
+			}
+		}
 		if localT && remoteT && n.Title != rt || localC && remoteC && !sameHTML(n.Content, content) {
 			c, err := copyAside(tx, n, Text{n.Title, n.Content})
 			if err != nil {
@@ -497,6 +511,11 @@ func (s *Store) FinishPush(sent *Note, fields int, res *vivo.PushResult) (contig
 		n, err := getNote(tx, sent.GUID)
 		if err != nil {
 			return err
+		}
+		if fields&(DirtyText|DirtyNew) != 0 {
+			if err := addHistory(tx, sent, n); err != nil {
+				return err
+			}
 		}
 		if fields&(DirtyTitle|DirtyNew) != 0 {
 			n.BaseTitle = sent.Title

@@ -47,7 +47,7 @@ const (
 )
 
 // migrations[i] 把库从版本 i 升到 i+1，全部在一个事务里执行。已发布的条目不能再改。
-var migrations = []string{schemaInit, schemaAgent, schemaBg}
+var migrations = []string{schemaInit, schemaAgent, schemaBg, schemaHistory}
 
 const schemaInit = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

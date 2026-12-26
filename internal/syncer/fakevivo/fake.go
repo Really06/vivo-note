@@ -24,8 +24,9 @@ type Server struct {
 	notes     map[string]*note
 	books     map[string]*vivo.NoteBook
 	res       map[string]*vivo.Resource
-	Files     map[string][]byte // resourceKey -> 内容
-	ChunkSize int               // 非零时限制每页条数
+	Files     map[string][]byte         // resourceKey -> 内容
+	Versions  map[string][]vivo.Version // 笔记 -> 历史版本，新的在前
+	ChunkSize int                       // 非零时限制每页条数
 
 	// Hook 在每次调用前执行（不持锁），返回错误则该调用失败。After 在写入成功后执行，返回错误模拟“已写入但没收到响应”。
 	Hook  func(op, guid string) error
@@ -35,7 +36,7 @@ type Server struct {
 
 func New() *Server {
 	return &Server{notes: map[string]*note{}, books: map[string]*vivo.NoteBook{}, res: map[string]*vivo.Resource{},
-		Files: map[string][]byte{}, Calls: map[string]int{}}
+		Files: map[string][]byte{}, Versions: map[string][]vivo.Version{}, Calls: map[string]int{}}
 }
 
 // NetErr 是模拟的断网错误。

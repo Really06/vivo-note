@@ -1,0 +1,53 @@
+name: 测试
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一分支有新提交时，取消还没跑完的旧任务，节省私有仓库的免费时长
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: windows-2025 # 程序只支持 Windows；自带 Inno Setup 6
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: 前端测试
+        working-directory: frontend
+        run: npm ci && npm test
+
+      # 主程序会嵌入前端产物，所以构建要在 Go 测试之前
+      - name: 类型检查，构建程序和安装包
+        run: sh build.sh installer
+
+      - name: Go 格式和静态检查
+        run: |
+          bad=$(gofmt -l $(git ls-files '*.go'))
+          [ -z "$bad" ] || { echo "::error::需要运行 gofmt：$bad"; exit 1; }
+          go vet ./...
+
+      - name: Go 测试
+        run: go test ./...

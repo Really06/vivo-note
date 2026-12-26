@@ -1,0 +1,115 @@
+/* 编辑器正文。颜色变量由界面在 :root 定义，这里给出浅色回退值。 */
+.vn-editor {
+  outline: none;
+  min-height: 100%;
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--vn-text, #1f1f1f);
+  caret-color: var(--vn-accent, #f7c800);
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+  position: relative;
+}
+.vn-editor ::selection { background: var(--vn-selection, rgba(247, 200, 0, .3)); }
+.vn-editor p { margin: 0; min-height: 1.75em; }
+.vn-editor [data-indent="1"] { padding-left: 2em; }
+.vn-editor [data-indent="2"] { padding-left: 4em; }
+.vn-editor [data-indent="3"] { padding-left: 6em; }
+.vn-editor [data-indent="4"] { padding-left: 8em; }
+.vn-editor [data-indent="5"] { padding-left: 10em; }
+.vn-editor [data-htype]:not(:first-child) { margin-top: 20px; }
+.vn-editor [data-htype] { margin-bottom: 8px; }
+.vn-editor [data-htype="h1"] { font-size: 24px; font-weight: 600; line-height: 1.6; }
+.vn-editor [data-htype="h2"] { font-size: 20px; font-weight: 600; line-height: 1.65; }
+.vn-editor [data-htype="h3"] { font-size: 18px; font-weight: 600; line-height: 1.7; }
+.vn-editor strong { font-weight: 600; }
+.vn-editor u { text-decoration: underline; }
+.vn-editor u s, .vn-editor s u { text-decoration: underline line-through; }
+.vn-editor a { color: var(--vn-link, #2f7fd8); text-decoration: underline; text-underline-offset: 3px; cursor: text; }
+.vn-editor a[href]:hover { cursor: pointer; }
+.vn-editor img.ProseMirror-separator { display: inline; border: none; margin: 0; width: 0; height: 0; }
+
+/* 列表 */
+.vn-editor ul, .vn-editor ol { margin: 0; padding-left: 1.75em; }
+.vn-editor li::marker { color: var(--vn-marker, #e0a800); }
+.vn-editor .vn-line { min-height: 1.75em; }
+
+/* 待办 */
+.vn-editor .vn-todo { margin: 10px 0; }
+.vn-editor .vn-todo .vn-todo { margin: 0; }
+.vn-editor .vn-todo:first-child { margin-top: 0; }
+.vn-editor .vn-todo-item { position: relative; padding-left: 30px; }
+.vn-editor .vn-todo-item + .vn-todo-item, .vn-editor .vn-todo-item .vn-todo { margin-top: 4px; }
+.vn-editor .vn-check {
+  position: absolute; left: 2px; top: calc(.875em - 9px);
+  width: 18px; height: 18px; box-sizing: border-box;
+  border: 1.5px solid var(--vn-todo, #f7c800); border-radius: 5px;
+  cursor: pointer; user-select: none;
+}
+.vn-editor .vn-check:hover { background: var(--vn-todo-hover, rgba(247, 200, 0, .15)); }
+.vn-editor .vn-todo-item[data-done="true"] > .vn-check { background: var(--vn-todo, #f7c800); }
+.vn-editor .vn-todo-item[data-done="true"] > .vn-check::after {
+  content: ""; position: absolute; left: 5px; top: 1.5px; width: 4px; height: 8px;
+  border: solid var(--vn-todo-tick, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.vn-editor .vn-todo-item[data-done="true"] > .vn-item-body > .vn-line,
+.vn-editor .vn-todo-item[data-done="true"] > .vn-item-body > .vn-line * { color: var(--vn-text-done, #8e8e93) !important; }
+.vn-editor .vn-todo-item[data-done="true"] > .vn-item-body > .vn-line { text-decoration: line-through; }
+.vn-editor[contenteditable="false"] .vn-check { cursor: default; }
+
+/* 图片、分割线、表格、占位卡片 */
+.vn-editor .vn-image { margin: 8px 0; line-height: 0; }
+.vn-editor .vn-image img { max-width: 100%; height: auto; border-radius: 8px; cursor: default; }
+.vn-editor .vn-image-missing {
+  display: inline-block; padding: 24px 32px; border-radius: 8px; line-height: 1.5; font-size: 13px;
+  background: var(--vn-card, #f5f5f5); color: var(--vn-text-weak, #8a8a8a);
+}
+.vn-editor .vn-divider { display: flex; align-items: center; height: 33px; color: var(--vn-divider, #dcdfe4); cursor: default; }
+.vn-editor .vn-divider::before, .vn-editor .vn-divider::after { content: ""; flex: 1; border-top: 1px solid currentColor; }
+.vn-editor .vn-divider[data-type="dotted"]::before, .vn-editor .vn-divider[data-type="dotted"]::after { border-top-style: dashed; }
+.vn-editor .vn-divider[data-size="2"]::before, .vn-editor .vn-divider[data-size="2"]::after { border-top-width: 2px; }
+.vn-editor .vn-divider span { font-size: 13px; }
+.vn-editor .vn-divider span:not(:empty) { padding: 0 12px; }
+.vn-editor .vn-divider[data-type="xxoo"] span::before { content: "×○×○"; padding: 0 12px; }
+.vn-editor .vn-divider[data-type="smile"] span::before { content: "☺"; padding: 0 12px; }
+.vn-editor .vn-table { margin: 8px 0; overflow-x: auto; white-space: normal; }
+.vn-editor .vn-table table { border-collapse: collapse; min-width: 50%; }
+.vn-editor .vn-table td {
+  border: 1px solid var(--vn-border, #dcdcdc); padding: 6px 10px; min-width: 60px; height: 2em;
+  vertical-align: top; font-size: 14px; white-space: pre-wrap;
+}
+.vn-editor .vn-card {
+  display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 14px; border-radius: 10px;
+  background: var(--vn-card, #f5f5f5); color: var(--vn-text-weak, #8a8a8a); font-size: 14px; cursor: default;
+}
+.vn-editor span.vn-card { display: inline-flex; margin: 0 2px; padding: 0 8px; border-radius: 6px; vertical-align: baseline; }
+.vn-editor .vn-card-icon { color: var(--vn-accent, #f7c800); }
+.vn-editor .vn-card-label { flex: none; color: var(--vn-text, #1f1f1f); }
+.vn-editor .vn-card-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.vn-editor .vn-hidden { display: none; }
+.vn-editor .ProseMirror-selectednode { outline: 2px solid var(--vn-accent, #f7c800); outline-offset: 2px; border-radius: 8px; }
+
+/* 文字颜色名（vcolor） */
+.vn-editor [data-vcolor="black"] { color: var(--vc-black, #1f1f1f); }
+.vn-editor [data-vcolor="gray"] { color: var(--vc-gray, rgba(31, 31, 31, .8)); }
+.vn-editor [data-vcolor="lightgray"] { color: var(--vc-lightgray, #9a9a9a); }
+.vn-editor [data-vcolor="red"] { color: var(--vc-red, #e44c55); }
+.vn-editor [data-vcolor="orange"] { color: var(--vc-orange, #ef8733); }
+.vn-editor [data-vcolor="yellow"] { color: var(--vc-yellow, #f3c443); }
+.vn-editor [data-vcolor="green"] { color: var(--vc-green, #58b05c); }
+.vn-editor [data-vcolor="blue"] { color: var(--vc-blue, #5ab5f7); }
+.vn-editor [data-vcolor="darkblue"] { color: var(--vc-darkblue, #162266); }
+
+/* 分割线默认就是 black，按细淡的线显示 */
+.vn-editor .vn-divider[data-vcolor="black"] { color: var(--vn-divider, #dcdfe4); }
+
+/* 高亮 */
+.vn-editor mark { color: inherit; background: var(--vm-yellow, #fff3b0); border-radius: 2px; }
+.vn-editor mark[data-mark="red"] { background: var(--vm-red, #ffb3b3); }
+.vn-editor mark[data-mark="yellow"] { background: var(--vm-yellow, #fff3b0); }
+.vn-editor mark[data-mark="blue"] { background: var(--vm-blue, #b3d9ff); }
+.vn-editor mark[data-mark="green"] { background: var(--vm-green, #b3f0c8); }
+.vn-editor mark[data-mark="black"] { background: var(--vm-black, #d0d0d0); }

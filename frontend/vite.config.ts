@@ -1,0 +1,2 @@
+import { defineConfig } from 'vite';
+export default defineConfig({ build: { target: 'chrome120', outDir: 'dist', emptyOutDir: true, modulePreload: false }, server: { port: 5178 } });

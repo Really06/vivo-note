@@ -1,0 +1,1211 @@
+[
+ {
+  "t": 1798259130011,
+  "method": "POST",
+  "url": "note-api/note/getIncludeItem/v2",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "$encrypted": true,
+   "plain": {
+    "guid": "<guid>",
+    "syncProtocolVersion": 200
+   }
+  },
+  "status": 200,
+  "ms": 380,
+  "res": {
+   "$encrypted": true,
+   "plain": {
+    "code": 0,
+    "msg": "成功",
+    "data": {
+     "userId": "<str 16>",
+     "guid": "<guid>",
+     "updateSequenceNum": 22229,
+     "createTime": 1798258823546,
+     "updateTime": 1798259098114,
+     "deleted": 1,
+     "lastSyncTime": "<str 23>",
+     "attrUpdateTime": 1798258900413,
+     "contentUpdateTime": 1798259098114,
+     "noteGuid": null,
+     "auid": "<guid>",
+     "removeOrDelete": null,
+     "title": "API测试-可删除 v3",
+     "contentDigest": "第一段 API测试-可删除待办 API测试-可删除XX加粗XXXX斜体XXXX下划线XXXX删除线XXXX字号XXXX居中XXXX缩进XXXX标题h1XXXX标题h2XXXX标题h3XXXX标题1XXXX标题2XXXX高亮XXXX颜色XXX",
+     "content": null,
+     "contentKey": "<str 19>",
+     "thumbnail": null,
+     "importantLevel": 0,
+     "bgColor": "<str 3>",
+     "alarmTime": -1,
+     "encryptType": 0,
+     "type": 1,
+     "pictureMode": 1,
+     "stickTop": 0,
+     "stickTopTime": 0,
+     "paperTexture": "<str 1>",
+     "pageMargins": {
+      "$jsonString": [
+       "#len=4",
+       0
+      ]
+     },
+     "noteBookGuid": "<guid>",
+     "oldAlarmTime": null,
+     "symbolCnf": {
+      "$jsonString": {
+       "s": {
+        "a": 0,
+        "s": "<str 1>",
+        "c": "<str 0>"
+       },
+       "d": {
+        "a": 0,
+        "s": "<str 1>",
+        "c": "<str 0>"
+       },
+       "f": {
+        "a": 0,
+        "c": "<str 0>"
+       }
+      }
+     },
+     "noticeType": 0,
+     "conflictTime": null,
+     "syncProtocolVersion": 0,
+     "isAiNote": 0,
+     "coverName": null,
+     "coverOrientation": 0,
+     "aiNamed": 0,
+     "extJson": {
+      "$jsonString": {}
+     },
+     "tags": [
+      "#len=1",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22214,
+       "createTime": 1798258825073,
+       "updateTime": 1798258825073,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 3>",
+       "bgColor": "<str 6>",
+       "type": 0
+      }
+     ],
+     "resources": [
+      "#len=2",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22228,
+       "createTime": 1798259098114,
+       "updateTime": 1798259098114,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 12>",
+       "mime": "png",
+       "resourceKey": "<str 32>",
+       "domainAddr": "<str 34>",
+       "resourceSize": 282,
+       "resType": 1,
+       "sort": 0,
+       "taskStatus": 2,
+       "syncProtocolVersion": 0,
+       "category": 3,
+       "resourceTextContent": null,
+       "resourceTextSummary": null,
+       "resourceTextDigest": null,
+       "resourceTextCreateTime": null,
+       "resourceTextUpdateTime": null,
+       "noteDeleted": 1,
+       "expandFields": null,
+       "recordNoteText": null
+      }
+     ]
+    },
+    "ok": true
+   }
+  }
+ },
+ {
+  "t": 1798259130767,
+  "method": "POST",
+  "url": "note-api/note/expunge",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "lastUpdateCount": 22229,
+   "delete": [],
+   "remove": [
+    "#len=1",
+    "<guid>"
+   ]
+  },
+  "status": 200,
+  "ms": 385,
+  "res": {
+   "code": 0,
+   "msg": "成功",
+   "data": [
+    "#len=1",
+    {
+     "guid": "<guid>",
+     "auid": null,
+     "updateSequenceNum": 22232
+    }
+   ],
+   "ok": true
+  }
+ },
+ {
+  "t": 1798259131152,
+  "method": "POST",
+  "url": "note-api/noteBook/getList",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "maxEntries": 100000
+  },
+  "status": 200,
+  "ms": 380,
+  "res": {
+   "code": 0,
+   "msg": "成功",
+   "data": [
+    "#len=21",
+    {
+     "userId": "<str 16>",
+     "guid": "<guid>",
+     "updateSequenceNum": 22218,
+     "createTime": 1798258823169,
+     "updateTime": 1798258828893,
+     "deleted": 1,
+     "lastSyncTime": "<str 23>",
+     "attrUpdateTime": null,
+     "contentUpdateTime": null,
+     "noteGuid": null,
+     "auid": "<guid>",
+     "removeOrDelete": null,
+     "name": "API测试-可删除改名",
+     "defaultNoteBook": false,
+     "iconColor": "<str 7>",
+     "nameNew": "API测试-可删除改名",
+     "parentGuid": "<str 2>",
+     "sort": 0,
+     "type": 1
+    },
+    {
+     "userId": "<str 16>",
+     "guid": "<guid>",
+     "updateSequenceNum": 20667,
+     "createTime": 1788307440237,
+     "updateTime": 1788307440237,
+     "deleted": 1,
+     "lastSyncTime": "<str 23>",
+     "attrUpdateTime": null,
+     "contentUpdateTime": null,
+     "noteGuid": null,
+     "auid": "<guid>",
+     "removeOrDelete": null,
+     "name": "<str 20>",
+     "defaultNoteBook": false,
+     "iconColor": "<str 6>",
+     "nameNew": "<str 5>",
+     "parentGuid": "<guid>",
+     "sort": 1,
+     "type": 1
+    }
+   ],
+   "ok": true
+  }
+ },
+ {
+  "t": 1798259131532,
+  "method": "POST",
+  "url": "note-api/noteBook/statisticEncryptAndNewFormat",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "list": [
+    "#len=1",
+    "<guid>"
+   ],
+   "syncProtocolVersion": 100
+  },
+  "status": 200,
+  "ms": 376,
+  "res": {
+   "code": 0,
+   "msg": "成功",
+   "data": {
+    "noteCount": 0,
+    "encryptNoteCount": 0,
+    "newFormatCount": 0
+   },
+   "ok": true
+  }
+ },
+ {
+  "t": 1798259132282,
+  "method": "POST",
+  "url": "note-api/noteBook/expungeNoCascade",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "lastUpdateCount": 22232,
+   "moveToGuid": "<str 1>",
+   "list": [
+    "#len=1",
+    "<guid>"
+   ]
+  },
+  "status": 200,
+  "ms": 403,
+  "res": {
+   "code": 0,
+   "msg": "成功",
+   "data": {
+    "currentTime": "<str 23>",
+    "updateCount": 22234,
+    "noteBooks": [
+     "#len=1",
+     {
+      "guid": "<guid>",
+      "auid": null,
+      "updateSequenceNum": 22234
+     }
+    ],
+    "notes": [
+     "#len=1",
+     {
+      "guid": "<guid>",
+      "auid": null,
+      "updateSequenceNum": 22233
+     }
+    ],
+    "tags": [],
+    "resources": [],
+    "toDos": [],
+    "documents": []
+   },
+   "ok": true
+  }
+ },
+ {
+  "t": 1798259133214,
+  "method": "POST",
+  "url": "note-api/sync/getSyncChunk/v2",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "$encrypted": true,
+   "plain": {
+    "type": 0,
+    "afterUsn": 22229,
+    "maxEntries": 200,
+    "syncProtocolVersion": 200
+   }
+  },
+  "status": 200,
+  "ms": 387,
+  "res": {
+   "$encrypted": true,
+   "plain": {
+    "code": 0,
+    "msg": "成功",
+    "data": {
+     "userId": null,
+     "type": 0,
+     "lastUpdateCount": null,
+     "vaid": null,
+     "noteBooks": [],
+     "notes": [],
+     "tags": [],
+     "resources": [
+      "#len=2",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22231,
+       "createTime": 1798259098114,
+       "updateTime": 1798259125080,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 12>",
+       "mime": "png",
+       "resourceKey": "<str 32>",
+       "domainAddr": "<str 34>",
+       "resourceSize": 282,
+       "resType": 1,
+       "sort": 0,
+       "taskStatus": 2,
+       "syncProtocolVersion": 0,
+       "category": 3,
+       "resourceTextContent": null,
+       "resourceTextSummary": null,
+       "resourceTextDigest": null,
+       "resourceTextCreateTime": null,
+       "resourceTextUpdateTime": null,
+       "noteDeleted": 0,
+       "expandFields": null,
+       "recordNoteText": null
+      }
+     ],
+     "toDos": [],
+     "documents": [],
+     "currentTime": null,
+     "updateCount": 22234,
+     "chunkHighUsn": 22234,
+     "delete": {
+      "noteBooks": [
+       "#len=1",
+       {
+        "guid": "<guid>",
+        "auid": "<guid>",
+        "updateSequenceNum": 22234,
+        "createTime": null,
+        "updateTime": null,
+        "lastSyncTime": null,
+        "attrUpdateTime": null,
+        "contentUpdateTime": null,
+        "noteGuid": null
+       }
+      ],
+      "notes": [],
+      "tags": [],
+      "resources": [],
+      "toDos": [],
+      "documents": []
+     },
+     "remove": {
+      "noteBooks": [],
+      "notes": [
+       "#len=1",
+       {
+        "guid": "<guid>",
+        "auid": "<guid>",
+        "updateSequenceNum": 22233,
+        "createTime": 1798258823546,
+        "updateTime": 1798259126612,
+        "lastSyncTime": "<str 23>",
+        "attrUpdateTime": 1798259125080,
+        "contentUpdateTime": 1798259098114,
+        "noteGuid": null
+       }
+      ],
+      "tags": [],
+      "resources": [],
+      "toDos": [],
+      "documents": []
+     }
+    },
+    "ok": true
+   }
+  }
+ },
+ {
+  "t": 1798259133601,
+  "method": "POST",
+  "url": "clouddisk-api/api/suite/web/meta/fileDomain.do",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "openId: <redacted>",
+   "token: <redacted>"
+  ],
+  "req": {
+   "metaIds": []
+  },
+  "status": 200,
+  "ms": 375,
+  "res": {
+   "code": 0,
+   "data": {
+    "fileDomain": []
+   }
+  }
+ },
+ {
+  "t": 1798259133976,
+  "method": "POST",
+  "url": "note-api/note/getIncludeItem/v2",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "$encrypted": true,
+   "plain": {
+    "guid": "<guid>",
+    "syncProtocolVersion": 200
+   }
+  },
+  "status": 200,
+  "ms": 385,
+  "res": {
+   "$encrypted": true,
+   "plain": {
+    "code": 0,
+    "msg": "成功",
+    "data": {
+     "userId": "<str 16>",
+     "guid": "<guid>",
+     "updateSequenceNum": 22233,
+     "createTime": 1798258823546,
+     "updateTime": 1798259126612,
+     "deleted": 0,
+     "lastSyncTime": "<str 23>",
+     "attrUpdateTime": 1798259125080,
+     "contentUpdateTime": 1798259098114,
+     "noteGuid": null,
+     "auid": "<guid>",
+     "removeOrDelete": null,
+     "title": "API测试-可删除 v3",
+     "contentDigest": "第一段 API测试-可删除待办 API测试-可删除XX加粗XXXX斜体XXXX下划线XXXX删除线XXXX字号XXXX居中XXXX缩进XXXX标题h1XXXX标题h2XXXX标题h3XXXX标题1XXXX标题2XXXX高亮XXXX颜色XXX",
+     "content": null,
+     "contentKey": "<str 19>",
+     "thumbnail": null,
+     "importantLevel": 0,
+     "bgColor": "<str 3>",
+     "alarmTime": -1,
+     "encryptType": 0,
+     "type": 1,
+     "pictureMode": 1,
+     "stickTop": 0,
+     "stickTopTime": 0,
+     "paperTexture": "<str 1>",
+     "pageMargins": {
+      "$jsonString": [
+       "#len=4",
+       0
+      ]
+     },
+     "noteBookGuid": "<str 1>",
+     "oldAlarmTime": null,
+     "symbolCnf": {
+      "$jsonString": {
+       "s": {
+        "a": 0,
+        "s": "<str 1>",
+        "c": "<str 0>"
+       },
+       "d": {
+        "a": 0,
+        "s": "<str 1>",
+        "c": "<str 0>"
+       },
+       "f": {
+        "a": 0,
+        "c": "<str 0>"
+       }
+      }
+     },
+     "noticeType": 0,
+     "conflictTime": null,
+     "syncProtocolVersion": 0,
+     "isAiNote": 0,
+     "coverName": null,
+     "coverOrientation": 0,
+     "aiNamed": 0,
+     "extJson": {
+      "$jsonString": {}
+     },
+     "tags": [
+      "#len=1",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22214,
+       "createTime": 1798258825073,
+       "updateTime": 1798258825073,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 3>",
+       "bgColor": "<str 6>",
+       "type": 0
+      }
+     ],
+     "resources": [
+      "#len=2",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22231,
+       "createTime": 1798259098114,
+       "updateTime": 1798259125080,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 12>",
+       "mime": "png",
+       "resourceKey": "<str 32>",
+       "domainAddr": "<str 34>",
+       "resourceSize": 282,
+       "resType": 1,
+       "sort": 0,
+       "taskStatus": 2,
+       "syncProtocolVersion": 0,
+       "category": 3,
+       "resourceTextContent": null,
+       "resourceTextSummary": null,
+       "resourceTextDigest": null,
+       "resourceTextCreateTime": null,
+       "resourceTextUpdateTime": null,
+       "noteDeleted": 0,
+       "expandFields": null,
+       "recordNoteText": null
+      }
+     ]
+    },
+    "ok": true
+   }
+  }
+ },
+ {
+  "t": 1798259133976,
+  "method": "POST",
+  "url": "note-api/note/getIncludeItem/v2",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "$encrypted": true,
+   "plain": {
+    "guid": "<guid>",
+    "syncProtocolVersion": 200
+   }
+  },
+  "status": 200,
+  "ms": 387,
+  "res": {
+   "$encrypted": true,
+   "plain": {
+    "code": 0,
+    "msg": "成功",
+    "data": {
+     "userId": "<str 16>",
+     "guid": "<guid>",
+     "updateSequenceNum": 22233,
+     "createTime": 1798258823546,
+     "updateTime": 1798259126612,
+     "deleted": 0,
+     "lastSyncTime": "<str 23>",
+     "attrUpdateTime": 1798259125080,
+     "contentUpdateTime": 1798259098114,
+     "noteGuid": null,
+     "auid": "<guid>",
+     "removeOrDelete": null,
+     "title": "API测试-可删除 v3",
+     "contentDigest": "第一段 API测试-可删除待办 API测试-可删除XX加粗XXXX斜体XXXX下划线XXXX删除线XXXX字号XXXX居中XXXX缩进XXXX标题h1XXXX标题h2XXXX标题h3XXXX标题1XXXX标题2XXXX高亮XXXX颜色XXX",
+     "content": null,
+     "contentKey": "<str 19>",
+     "thumbnail": null,
+     "importantLevel": 0,
+     "bgColor": "<str 3>",
+     "alarmTime": -1,
+     "encryptType": 0,
+     "type": 1,
+     "pictureMode": 1,
+     "stickTop": 0,
+     "stickTopTime": 0,
+     "paperTexture": "<str 1>",
+     "pageMargins": {
+      "$jsonString": [
+       "#len=4",
+       0
+      ]
+     },
+     "noteBookGuid": "<str 1>",
+     "oldAlarmTime": null,
+     "symbolCnf": {
+      "$jsonString": {
+       "s": {
+        "a": 0,
+        "s": "<str 1>",
+        "c": "<str 0>"
+       },
+       "d": {
+        "a": 0,
+        "s": "<str 1>",
+        "c": "<str 0>"
+       },
+       "f": {
+        "a": 0,
+        "c": "<str 0>"
+       }
+      }
+     },
+     "noticeType": 0,
+     "conflictTime": null,
+     "syncProtocolVersion": 0,
+     "isAiNote": 0,
+     "coverName": null,
+     "coverOrientation": 0,
+     "aiNamed": 0,
+     "extJson": {
+      "$jsonString": {}
+     },
+     "tags": [
+      "#len=1",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22214,
+       "createTime": 1798258825073,
+       "updateTime": 1798258825073,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 3>",
+       "bgColor": "<str 6>",
+       "type": 0
+      }
+     ],
+     "resources": [
+      "#len=2",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22231,
+       "createTime": 1798259098114,
+       "updateTime": 1798259125080,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 12>",
+       "mime": "png",
+       "resourceKey": "<str 32>",
+       "domainAddr": "<str 34>",
+       "resourceSize": 282,
+       "resType": 1,
+       "sort": 0,
+       "taskStatus": 2,
+       "syncProtocolVersion": 0,
+       "category": 3,
+       "resourceTextContent": null,
+       "resourceTextSummary": null,
+       "resourceTextDigest": null,
+       "resourceTextCreateTime": null,
+       "resourceTextUpdateTime": null,
+       "noteDeleted": 0,
+       "expandFields": null,
+       "recordNoteText": null
+      }
+     ]
+    },
+    "ok": true
+   }
+  }
+ },
+ {
+  "t": 1798259134190,
+  "method": "POST",
+  "url": "note-api/noteBook/getList",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "maxEntries": 100000
+  },
+  "status": 200,
+  "ms": 375,
+  "res": {
+   "code": 0,
+   "msg": "成功",
+   "data": [
+    "#len=20",
+    {
+     "userId": "<str 16>",
+     "guid": "<guid>",
+     "updateSequenceNum": 20667,
+     "createTime": 1788307440237,
+     "updateTime": 1788307440237,
+     "deleted": 1,
+     "lastSyncTime": "<str 23>",
+     "attrUpdateTime": null,
+     "contentUpdateTime": null,
+     "noteGuid": null,
+     "auid": "<guid>",
+     "removeOrDelete": null,
+     "name": "<str 20>",
+     "defaultNoteBook": false,
+     "iconColor": "<str 6>",
+     "nameNew": "<str 5>",
+     "parentGuid": "<guid>",
+     "sort": 1,
+     "type": 1
+    },
+    {
+     "userId": "<str 16>",
+     "guid": "<guid>",
+     "updateSequenceNum": 17949,
+     "createTime": 1778934123438,
+     "updateTime": 1779325235110,
+     "deleted": 1,
+     "lastSyncTime": "<str 23>",
+     "attrUpdateTime": null,
+     "contentUpdateTime": null,
+     "noteGuid": null,
+     "auid": "<guid>",
+     "removeOrDelete": null,
+     "name": "<str 9>",
+     "defaultNoteBook": false,
+     "iconColor": "<str 3>",
+     "nameNew": "<str 1>",
+     "parentGuid": "<guid>",
+     "sort": 1,
+     "type": 1
+    }
+   ],
+   "ok": true
+  }
+ },
+ {
+  "t": 1798259134361,
+  "method": "POST",
+  "url": "clouddisk-api/api/suite/web/meta/fileDomain.do",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "openId: <redacted>",
+   "token: <redacted>"
+  ],
+  "req": {
+   "metaIds": []
+  },
+  "status": 200,
+  "ms": 414,
+  "res": {
+   "code": 0,
+   "data": {
+    "fileDomain": []
+   }
+  }
+ },
+ {
+  "t": 1798259134363,
+  "method": "POST",
+  "url": "clouddisk-api/api/suite/web/meta/fileDomain.do",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "openId: <redacted>",
+   "token: <redacted>"
+  ],
+  "req": {
+   "metaIds": []
+  },
+  "status": 200,
+  "ms": 388,
+  "res": {
+   "code": 0,
+   "data": {
+    "fileDomain": []
+   }
+  }
+ },
+ {
+  "t": 1798259134565,
+  "method": "POST",
+  "url": "note-api/sync/getSyncChunk/v2",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "$encrypted": true,
+   "plain": {
+    "type": 0,
+    "afterUsn": 22211,
+    "maxEntries": 200,
+    "syncProtocolVersion": 200
+   }
+  },
+  "status": 200,
+  "ms": 391,
+  "res": {
+   "$encrypted": true,
+   "plain": {
+    "code": 0,
+    "msg": "成功",
+    "data": {
+     "userId": null,
+     "type": 0,
+     "lastUpdateCount": null,
+     "vaid": null,
+     "noteBooks": [],
+     "notes": [
+      "#len=1",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22221,
+       "createTime": 1796276377867,
+       "updateTime": 1798258899417,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": 1798258899418,
+       "contentUpdateTime": 1798258899418,
+       "noteGuid": null,
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "title": "<str 0>",
+       "contentDigest": "<str 120>",
+       "content": null,
+       "contentKey": "<str 19>",
+       "thumbnail": "<str 0>",
+       "importantLevel": 0,
+       "bgColor": "<str 3>",
+       "alarmTime": -1,
+       "encryptType": 0,
+       "type": 1,
+       "pictureMode": 0,
+       "stickTop": 1,
+       "stickTopTime": 1798258899417,
+       "paperTexture": "<str 3>",
+       "pageMargins": "<str 0>",
+       "noteBookGuid": "<guid>",
+       "oldAlarmTime": 0,
+       "symbolCnf": {
+        "$jsonString": {
+         "s": {
+          "a": 0,
+          "s": 1,
+          "c": "<str 3>"
+         },
+         "d": {
+          "a": 0,
+          "s": 1,
+          "c": "<str 3>"
+         },
+         "f": {
+          "a": 0,
+          "s": 0,
+          "c": "<str 3>"
+         }
+        }
+       },
+       "noticeType": 0,
+       "conflictTime": 0,
+       "syncProtocolVersion": 0,
+       "isAiNote": 0,
+       "coverName": null,
+       "coverOrientation": 0,
+       "aiNamed": 0,
+       "extJson": {
+        "$jsonString": {}
+       },
+       "tags": null,
+       "resources": null
+      }
+     ],
+     "tags": [
+      "#len=1",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22214,
+       "createTime": 1798258825073,
+       "updateTime": 1798258825073,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 3>",
+       "bgColor": "<str 6>",
+       "type": 0
+      }
+     ],
+     "resources": [
+      "#len=2",
+      {
+       "userId": "<str 16>",
+       "guid": "<guid>",
+       "updateSequenceNum": 22231,
+       "createTime": 1798259098114,
+       "updateTime": 1798259125080,
+       "deleted": 1,
+       "lastSyncTime": "<str 23>",
+       "attrUpdateTime": null,
+       "contentUpdateTime": null,
+       "noteGuid": "<guid>",
+       "auid": "<guid>",
+       "removeOrDelete": null,
+       "name": "<str 12>",
+       "mime": "png",
+       "resourceKey": "<str 32>",
+       "domainAddr": "<str 34>",
+       "resourceSize": 282,
+       "resType": 1,
+       "sort": 0,
+       "taskStatus": 2,
+       "syncProtocolVersion": 0,
+       "category": 3,
+       "resourceTextContent": null,
+       "resourceTextSummary": null,
+       "resourceTextDigest": null,
+       "resourceTextCreateTime": null,
+       "resourceTextUpdateTime": null,
+       "noteDeleted": 0,
+       "expandFields": null,
+       "recordNoteText": null
+      }
+     ],
+     "toDos": [],
+     "documents": [],
+     "currentTime": null,
+     "updateCount": 22234,
+     "chunkHighUsn": 22234,
+     "delete": {
+      "noteBooks": [
+       "#len=1",
+       {
+        "guid": "<guid>",
+        "auid": "<guid>",
+        "updateSequenceNum": 22234,
+        "createTime": null,
+        "updateTime": null,
+        "lastSyncTime": null,
+        "attrUpdateTime": null,
+        "contentUpdateTime": null,
+        "noteGuid": null
+       }
+      ],
+      "notes": [],
+      "tags": [],
+      "resources": [],
+      "toDos": [],
+      "documents": []
+     },
+     "remove": {
+      "noteBooks": [],
+      "notes": [
+       "#len=1",
+       {
+        "guid": "<guid>",
+        "auid": "<guid>",
+        "updateSequenceNum": 22233,
+        "createTime": 1798258823546,
+        "updateTime": 1798259126612,
+        "lastSyncTime": "<str 23>",
+        "attrUpdateTime": 1798259125080,
+        "contentUpdateTime": 1798259098114,
+        "noteGuid": null
+       }
+      ],
+      "tags": [],
+      "resources": [],
+      "toDos": [],
+      "documents": []
+     }
+    },
+    "ok": true
+   }
+  }
+ },
+ {
+  "t": 1798259134904,
+  "method": "POST",
+  "url": "note-api/note/getContent/v2",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "$encrypted": true,
+   "plain": {
+    "guid": "<guid>"
+   }
+  },
+  "status": 200,
+  "ms": 407,
+  "res": {
+   "$encrypted": true,
+   "plain": {
+    "code": 0,
+    "msg": "成功",
+    "data": "<p style=\"text-align: left;\"><span style=\"font-size: 16px;\">第一段 API测试-可删除</span></p><vnote-todo><todo-item done=\"false\"><span style=\"font-size: 16px;\">待办 API测试-可删除</span></todo-item></vnote-todo><p><strong>XX加粗XX</strong></p><p><em>XX斜体XX</em></p><p><span style=\"text-decoration: underline;\">XX下划线XX</span></p><p><span style=\"text-decoration: line-through;\">XX删除线XX</span></p><p><span style=\"font-size: 20px;\">XX字号XX</span></p><p style=\"text-align: center;\">XX居中XX</p><p indent=\"1\">XX缩进XX</p><p htype=\"h1\"><strong><span style=\"font-size: 24px;\">XX标题h1XX</span></strong></p><p htype=\"h2\"><strong><span style=\"font-size: 20px;\">XX标题h2XX</span></strong></p><p htype=\"h3\"><strong><span style=\"font-size: 18px;\">XX标题h3XX</span></strong></p><p><span style=\"font-size: 16px;\">XX标题1XX</span></p><p><span style=\"font-size: 16px;\">XX标题2XX</span></p><p><vnote-mark vcolor=\"%key\">XX高亮XX</vnote-mark></p><p><span vcolor=\"%key\">XX颜色XX</span></p><ul><li>XX无序XX</li></ul><ol><li>XX有序XX</li></ol><vnote-todo><todo-item style=\"text-align: start;\" done=\"false\">XX待办XX</todo-item></vnote-todo><vnote-divider vcolor=\"black\" type=\"line\" size=\"1\"></vnote-divider><ol></ol><ul></ul><p><vnote-mark vcolor=\"%key\"></vnote-mark></p><vnote-table filename=\"TABLE_20261225_202212400_guid(0smy3wxsj41d80pfrz28ndjvci6xf)\"><table-tr><table-td>a</table-td><table-td>b</table-td></table-tr><table-tr><table-td>c</table-td><table-td>d</table-td></table-tr><table-tr><table-td>a</table-td><table-td>b</table-td></table-tr><table-tr><table-td>c</table-td><table-td>d</table-td></table-tr></vnote-table><vnote-image guid=\"918ada944ba0420a851595127744e268\" filename=\"api-test.png\"></vnote-image>",
+    "ok": true
+   }
+  }
+ },
+ {
+  "t": 1798259134956,
+  "method": "POST",
+  "url": "note-api/statistics/note",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "type": 0,
+   "encryptType": null
+  },
+  "status": 200,
+  "ms": 396,
+  "res": {
+   "code": 0,
+   "msg": "成功",
+   "data": {
+    "totalNotes": 264,
+    "encryptedNotes": 4,
+    "otherNotes": {
+     "0": 32,
+     "06baa58de43e4870a3ee961a98b93323": 18,
+     "2d213c9bc4b4449794607685a0fd7bde": 5,
+     "fcc548a5c1c44c65addde7d45a1b767b": 19,
+     "451ee7046e124ca5acf9ae815006116b": 13,
+     "a521a12aa4db4c11837e7ae78477c4bc": 3,
+     "6030ef9a5bae4e89b083c8aa96d16e6b": 1,
+     "2b0d975bf13946a2b69e42a0b209b9ad": 39,
+     "98bfdcf5a3364d58a4b8409134164cef": 10,
+     "6a82f9f25bc64dd89305f4deff68981a": 18,
+     "28015a7351284298ab7a174c65012bce": 13,
+     "a33cf4f88f6a47498b7ff203e90e773d": 4,
+     "14cc3c2f50254ebd8a1b197555609f30": 8,
+     "38ec1ab905c44eaf8a8e7d8e1b36a7dc": 5,
+     "5576026ffb58428fb3eceb9d96cbf61e": 15,
+     "892e7b43e7724499819209f2f96e9568": 5,
+     "7d50a19be3a340d8b2126f41e2eebece": 5,
+     "e96e34b106c446b18bb1cb7c0cb51883": 1,
+     "010624231f7942baa83c051859c98cbe": 26,
+     "200e09a1c3154ca6b4368749312a173e": 13,
+     "fcb6ee2e2a7f4c528af680d9a119d0a0": 11
+    }
+   },
+   "ok": true
+  }
+ },
+ {
+  "t": 1798259135077,
+  "method": "POST",
+  "url": "note-api/statistics/note",
+  "headers": [
+   "Accept: application/json, text/plain, */*",
+   "Content-Type: application/json",
+   "token: <redacted>",
+   "openId: <redacted>",
+   "source: 1",
+   "version: 7.2.1",
+   "deviceId: <redacted>"
+  ],
+  "req": {
+   "type": 0,
+   "encryptType": null
+  }
+ }
+]

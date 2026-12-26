@@ -1,0 +1,24 @@
+# vivo-note
+
+vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wails v3（Go + 系统 WebView2），本地缓存、离线可编辑、自动同步。
+
+- 运行：`build/VivoNote.exe`。`Ctrl+Alt+N` 或托盘图标打开窗口；关闭窗口后进入轻量模式，时间在托盘菜单里设置。
+- 构建：`sh build.sh`（需要 Go、Node；首次先在 `frontend/` 执行 `npm ci`）。改了图标或版本信息：`go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64`。
+- 测试：`go test ./...`，`cd frontend && npm test`。
+- 数据目录：`%LOCALAPPDATA%\VivoNote`（凭证经 DPAPI 加密；`notes.db` 是本地笔记库，未加密）。
+
+## 文档
+
+- `docs/PLAN.md`：方案、规则、进度
+- `docs/ARCHITECTURE.md`：模块、接口约定、同步规则
+- `docs/API.md`：vivo 接口、加密、正文格式、附件流程
+
+## 联调工具（本机）
+
+- `VIVONOTE_READONLY=1`：拦截一切写入，用真实账号看效果时用。
+- `VIVONOTE_WEBVIEW_ARGS="--remote-debugging-port=9334 --remote-allow-origins=*"`：开调试端口，配合 `research/tools/shot.mjs` 截图、执行脚本。
+- `go run ./cmd/devexport node research/tools/e2e_write.mjs`：端到端写入测试，只操作自己新建的测试笔记。
+- `go run ./cmd/devexport node research/tools/e2e_books.mjs`：笔记本与回收站联调，只操作自己新建的测试笔记本。
+- `go run ./cmd/devexport node research/tools/export_corpus.mjs`：导出真实正文供编辑器往返测试，用完请删除（含私人内容）。改编辑器后务必重跑。
+- `research/tools/mem.ps1`：统计程序及 WebView2 子进程内存。
+- `research/assets/`、`research/pretty/`：官方前端资源，仅供本地分析，勿分发。

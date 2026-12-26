@@ -1,0 +1,96 @@
+# 架构与模块约定
+
+决定与规则见 [PLAN.md](PLAN.md)，接口见 [API.md](API.md)。原则：简单直接，不做多余抽象；注释和界面文字用简体中文。
+
+```
+main.go login.go        外壳：窗口、登录、托盘、快捷键
+internal/creds          DPAPI 凭证（已完成）
+internal/vivo           接口客户端；类型与 API 接口见 types.go
+internal/store          SQLite（modernc.org/sqlite，纯 Go，CGO 关闭）
+internal/syncer         同步引擎：拉取、推送、冲突
+internal/service        绑定给界面的方法 + /res/ 附件 HTTP 处理
+frontend/src/api.ts     界面调用后端的唯一入口（含浏览器内 mock）
+frontend/src/editor/    编辑器（ProseMirror），与其它界面代码隔离
+frontend/src/ui/        三栏界面
+```
+
+数据目录 `%LOCALAPPDATA%\VivoNote`：`cred.bin`、`notes.db`、`res/`（附件缓存）、`webview/`、`app.log`。日志不得包含凭证和笔记内容。
+
+## 界面调用的方法（Go `internal/service.Service`，前端用 `Call.ByName("vivonote/internal/service.Service.方法名", …)`）
+
+类型用前端写法表示，JSON 字段名即此处名称；时间为毫秒。
+
+```ts
+interface State { loggedIn: boolean; needLogin: boolean; syncing: boolean; online: boolean; pending: number; lastSync: number; error: string; firstSync?: {done: number; total: number} }
+interface Notebook { guid: string; name: string; parentGuid: string; color: string; sort: number; count: number }
+interface NoteItem { guid: string; title: string; digest: string; notebookGuid: string; createTime: number; updateTime: number; stickTop: boolean; bgColor: string; type: number; encrypted: boolean; trashed: boolean; pending: boolean; thumb: string /* 首张图片资源 guid 或 "" */ }
+interface NoteDetail extends NoteItem { remoteRev: number /* 每当同步用远端版本替换本地标题或正文时加一 */; content: string; contentReady: boolean; resources: {guid: string; name: string; mime: string; category: number}[] }
+
+GetState(): State
+Login(): void                       // 打开登录窗口
+Logout(): void                      // 清除凭证，保留本地笔记
+SyncNow(): void
+ListNotebooks(): {all: number; unfiled: number; trash: number; books: Notebook[]}
+ListNotes(q: {scope: "all"|"unfiled"|"trash"|"book"; notebookGuid?: string; query?: string; sort: "update"|"create"}): NoteItem[]   // 置顶在前
+GetNote(guid): NoteDetail
+SaveNote(r: {guid: string; remoteRev: number; title?: string; content?: string}): {note: NoteItem; conflictGuid: string}
+                                    // 与库中相同则什么都不做。remoteRev 与库中不符 = 编辑期间远端版本已写入：
+                                    // 不覆盖原笔记，把提交的内容另存为冲突副本，conflictGuid 为副本 guid，否则为 ""
+CreateNote(notebookGuid: string): NoteDetail                                // 只写本地，内容和标题都为空时不上传
+TrashNote(guid) RestoreNote(guid) MoveNote(guid, notebookGuid) SetStickTop(guid, on: boolean): void
+CreateNotebook(name: string, parentGuid: string): Notebook   // parentGuid "" = 顶层；最多 3 级
+RenameNotebook(guid: string, name: string): void              // 同时更新所有子孙的完整名
+DeleteNotebook(guid: string): void                            // 连同子孙笔记本；笔记移到上级（顶层则为未分类），不删笔记
+AddImage(noteGuid, name, mime, dataBase64): {guid: string; name: string}    // 先存本地，随后台同步上传
+```
+
+- 未分类的 notebookGuid 一律为 `"0"`；正文下载完成后发带该 guid 的 `notes-changed`。
+- 正文图片靠 `filename` 与该笔记资源的 `name` 相等来对应，一般没有 guid 属性。新图片命名 `IMG_yyyyMMdd_HHmmssSSS_guid({资源guid}).{ext}`。
+- 笔记本的新建、重命名、删除必须联网，直接在云端完成后再同步到本地；失败时返回可直接显示的中文错误。
+- 附件地址：`/res/{资源guid}`，缩略图 `/res/{资源guid}?thumb=1`。
+- 事件（Wails Event）：`state` 携带 State；`notes-changed` 携带 `{guids: string[]}`（空数组 = 整体刷新）。
+
+## 窗口生命周期与轻量模式（外壳负责）
+
+- 状态：窗口打开 → 隐藏（计时）→ 轻量（WebView2 已销毁）。设置存 `settings.json`：`lightAfterMinutes`，0 = 立即，-1 = 从不，默认 5。
+- 销毁前外壳发事件 `prepare-close`；界面保存正文后调用 `UIReady({guid, scroll})`，外壳收到后才销毁。10 秒没有回应则不销毁，恢复为隐藏状态并记日志，稍后重试。
+- 重新打开时界面调用 `GetViewState()` 取回 `{guid, scroll}` 并恢复。这两个方法在外壳的 `main.Shell` 服务上，不属于 `Service`。
+- 隐藏与轻量状态下引擎按低频同步（`SetWindowOpen(false)`），重新打开时 `SetWindowOpen(true)` 并立即同步一次。
+
+## 同步规则
+
+- 基线 `lastUSN` 存在 meta 表。一轮同步 = 先拉取到最新，再推送本地改动。
+- 拉取：从 `lastUSN` 起逐块取；整块写库与推进 `lastUSN` 在同一事务。正文变更（contentUpdateTime 或 USN 变化）的笔记随后用 GetContent 补正文，4 并发，可中断续传。加密笔记（encryptType!=0）不取正文。
+- 本地行保存 `base_title/base_content/base_usn`（上次与服务端一致时的值）和脏标记。
+- 推送：`lastUpdateCount` 用本轮拉取到的 updateCount；返回 50000 就重新拉取再试，最多 3 次。推送后立即更新基线。只发改过的字段。
+- 冲突：某笔记本地有改动，且拉取后远端正文/标题与 base 不同 → 若本地与远端相同则视为一致；否则原笔记采用远端版本，本地版本另存为新笔记，标题加「（电脑冲突副本）」。改动字段互不相交（如远端只移动了笔记本）不算冲突。本地改过而远端被删除/进回收站：本地版本同样另存为新笔记，不丢弃。
+- 首次改动某笔记前把原始 title/content 写入 backups 表。
+- 任何路径都不调用永久删除。
+- 401 → needLogin，停止轮询，保留本地改动。网络错误 → online=false，稍后重试。
+- 轮询：窗口打开时 15 秒一次 getSyncState；窗口关闭时 5 分钟一次；本地改动后约 3 秒推送。
+
+## 编辑器接口（`frontend/src/editor/index.ts`）
+
+```ts
+interface EditorHandle {
+  load(html: string, opts: {readOnly: boolean}): {lossless: boolean}  // 重置撤销历史，不触发 onChange
+  getHTML(): string
+  isDirty(): boolean            // 与 load 时的归一化结果比较
+  setReadOnly(b: boolean): void
+  focus(): void
+  destroy(): void
+  textLength(): number
+  state(): ToolbarState         // 当前选区的格式状态
+  run(cmd: Command): void
+  insertImage(filename: string): void
+}
+type Command =
+  | {type: "undo"|"redo"|"bold"|"italic"|"underline"|"strike"|"bullet"|"ordered"|"todo"|"divider"|"clearFormat"}
+  | {type: "heading"; level: 0|1|2|3} | {type: "align"; value: "left"|"center"|"right"}
+  | {type: "indent"; delta: 1|-1} | {type: "fontSize"; px: number}
+  | {type: "color"; value: string|null} | {type: "highlight"; value: string|null}
+interface ToolbarState { bold: boolean; italic: boolean; underline: boolean; strike: boolean; heading: 0|1|2|3; align: "left"|"center"|"right"; fontSize: number; color: string|null; highlight: string|null; list: "bullet"|"ordered"|"todo"|null; canUndo: boolean; canRedo: boolean }
+function createEditor(el: HTMLElement, opts: {onChange(): void; onState(s: ToolbarState): void; resUrl(guid: string, filename: string): string; onPasteImage(file: File): void; onOpenLink(url: string): void}): EditorHandle
+```
+
+- 若 `parse → serialize` 与原文语义不等（`lossless=false`），该笔记强制只读，保证不丢数据。

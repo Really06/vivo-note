@@ -42,6 +42,7 @@ func main() {
 		log.Fatal(err)
 	}
 	openLog(filepath.Join(dataDir, "app.log"))
+	cleanPDFTemp(dataDir)
 	credPath := filepath.Join(dataDir, "cred.bin")
 
 	st, err := store.Open(dataDir)

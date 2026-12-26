@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	version       = "0.4.0"
+	version       = "0.5.0"
 	defaultHotkey = "Ctrl+Alt+N"
 	hiddenArg     = "--hidden" // 开机自启时带上，不显示窗口
 )

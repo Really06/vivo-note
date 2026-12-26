@@ -9,15 +9,16 @@ import (
 	"path/filepath"
 
 	"vivonote/internal/creds"
+	"vivonote/internal/setup"
 )
 
 func main() {
-	c, err := creds.Load(filepath.Join(os.Getenv("LOCALAPPDATA"), "VivoNote", "cred.bin"))
+	c, err := creds.Load(filepath.Join(setup.DataDir(), "cred.bin"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[1], os.Args[2:]...)
-	cmd.Env = append(os.Environ(), "VIVO_TOKEN="+c.Token, "VIVO_OPENID="+c.OpenID)
+	cmd.Env = append(os.Environ(), "VIVO_TOKEN="+c.Token, "VIVO_OPENID="+c.OpenID, "VIVONOTE_DATA="+setup.DataDir())
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		log.Fatal(err)

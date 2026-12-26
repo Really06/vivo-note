@@ -117,7 +117,11 @@ AES 密钥与 IV 均为 16 位随机 `[0-9A-Z]`，由客户端生成；响应用
 
 - `/history/note/list/v2` 🔒 `{noteGuid}` → `historyRecordList[]` [实测]
 - `/history/note/detail/v2` 🔒 `{guid: 版本guid}` → 含 `content` [实测]
-- `/history/note/report/v2` 🔒 上报版本，`contentMd5 = md5(title + content)`（网页端编辑后延迟 10 分钟或离开笔记时上报）[仅观察到官方调用]
+- `/history/note/report/v2` 🔒 上报版本，`{lastUpdateCount, deviceInfo, noteGuid, createList:[{guid, noteGuid, deleted:1, auid:"", title, content, contentDigest, contentMd5, versionTime, resourceGuids, resources, restoreTime:0}]}` [实测]
+  - `contentMd5 = md5(title + content)`；`resourceGuids` 是全部附件，`resources` 只放录音（`category` 5）的完整信息，其中 `guid` 新生成、`resourceGuid` 为原附件。
+  - 不改动笔记、不产生新序号；`lastUpdateCount` 过期也接受；回收站里的笔记也接受。`guid` 重复返回 50303。
+  - **每条笔记只留 `versionTime` 最新的 10 个**，可以补报较早时间的版本。
+  - 网页端在停止编辑 10 分钟后或离开笔记时上报，与最近一版 `contentMd5` 相同则跳过；打开笔记时若一版都没有，先补一版 [静态]。
 
 ## 6. 正文格式
 

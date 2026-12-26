@@ -23,6 +23,7 @@ vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wa
 - `go run ./cmd/devexport node research/tools/e2e_write.mjs`：端到端写入测试，只操作自己新建的测试笔记。
 - `go run ./cmd/devexport node research/tools/e2e_mcp.mjs`：MCP 真机联调（先删除 数据目录的 `mcp.json` 恢复默认，轻量模式设为“立即”）。
 - `go run ./cmd/devexport node research/tools/e2e_books.mjs`：笔记本与回收站联调，只操作自己新建的测试笔记本。
+- `go run ./cmd/devexport node research/tools/probe_history.mjs`：历史版本接口的行为测试，只写自己新建的测试笔记，结束后移入回收站。
 - `go run ./cmd/devexport node research/tools/export_corpus.mjs`：导出真实正文，再用 `go run ./cmd/devexport npm --prefix frontend test` 做往返测试，用完请删除数据目录下的 `corpus`（含私人内容）。改编辑器后务必重跑。
 - `research/tools/mem.ps1`：统计程序及 WebView2 子进程内存。
 - `research/assets/`、`research/pretty/`：官方前端资源，仅供本地分析，勿分发。

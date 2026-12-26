@@ -2,7 +2,7 @@
 
 vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wails v3（Go + 系统 WebView2），本地缓存、离线可编辑、自动同步。
 
-- 安装：运行 `build/VivoNote-Setup-<版本>.exe`，可选安装目录。升级直接再装一次；换目录时重新安装并选新位置，数据会跟着搬。卸载时可选保留或删除数据。
+- 安装：运行 `build/VivoNote-Setup-<版本>.exe`，先选普通安装（装在个人文件夹，不需要管理员权限）或管理员安装（默认 `C:\Program Files\VivoNote`），再选安装目录。升级直接再装一次；换目录时重新安装并选新位置，数据会跟着搬。卸载时可选保留或删除数据。
 - 使用：`Ctrl+Alt+N`（可改）或托盘图标打开窗口；关闭窗口后进入轻量模式。设置：左下角齿轮或 `Ctrl+,`。
 - 构建：`sh build.sh`（需要 Go、Node；首次先在 `frontend/` 执行 `npm ci`）；`sh build.sh installer` 同时生成安装程序（需要 Inno Setup 6：`winget install JRSoftware.InnoSetup`）。发新版要同时改 `settings.go` 的 `version` 和 `winres/winres.json`。改了图标或版本信息：`go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64`。
 - 测试：`go test ./...`，`cd frontend && npm test`。

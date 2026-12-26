@@ -259,3 +259,9 @@ func TestUninstall(t *testing.T) {
 		t.Error("应拒绝相对路径")
 	}
 }
+
+func TestSameUser(t *testing.T) {
+	if !sameUser() {
+		t.Error("同一个账户被认成了别人")
+	}
+}

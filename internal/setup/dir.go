@@ -4,6 +4,7 @@ package setup
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -22,7 +23,8 @@ func DataDir() string {
 		return d
 	}
 	if exe, err := os.Executable(); err == nil {
-		if d := filepath.Join(filepath.Dir(exe), dataName); isDir(d) {
+		// 装在公共位置时，本机其他账户看得到这个文件夹但打不开，应使用自己的位置
+		if d := filepath.Join(filepath.Dir(exe), dataName); isDir(d) && (strings.EqualFold(d, registered()) || readable(d)) {
 			return d
 		}
 	}
@@ -57,6 +59,11 @@ func register(dir string) error {
 func isDir(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.IsDir()
+}
+
+func readable(dir string) bool {
+	_, err := os.ReadDir(dir)
+	return err == nil
 }
 
 func hasNotes(dir string) bool {

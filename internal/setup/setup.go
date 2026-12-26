@@ -32,6 +32,9 @@ func run(cmd, dir string) error {
 	exe, data := filepath.Join(dir, exeName), filepath.Join(dir, dataName)
 	switch cmd {
 	case "prepare", "quit":
+		if cmd == "prepare" && !sameUser() {
+			return errOtherUser
+		}
 		if err := stopApp(time.Minute); err != nil {
 			return err
 		}

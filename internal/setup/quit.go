@@ -95,3 +95,33 @@ func stopRelays(exe string) error {
 	}
 	return nil
 }
+
+var errOtherUser = errors.New("安装程序是用另一个 Windows 账户的管理员权限打开的，找不到当前账户的笔记数据。请安装到不需要管理员权限的位置")
+
+// sameUser 检查本进程和桌面是否属于同一个账户。普通账户借用管理员账户提权后，注册表和数据目录都会变成管理员的。
+func sameUser() bool {
+	w := windows.GetShellWindow()
+	if w == 0 {
+		return true // 没有桌面，例如远程命令行
+	}
+	var pid uint32
+	if _, err := windows.GetWindowThreadProcessId(w, &pid); err != nil {
+		return true
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return true
+	}
+	defer windows.CloseHandle(h)
+	var t windows.Token
+	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &t); err != nil {
+		return true
+	}
+	defer t.Close()
+	desk, err := t.GetTokenUser()
+	if err != nil {
+		return true
+	}
+	me, err := windows.GetCurrentProcessToken().GetTokenUser()
+	return err != nil || desk.User.Sid.Equals(me.User.Sid)
+}

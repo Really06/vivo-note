@@ -98,7 +98,7 @@ describe('表格往返', () => {
     expect(isLossless(html, serialize(doc))).toBe(true);
   });
 
-  const env = (globalThis as any).process.env, dir = (env.LOCALAPPDATA ?? '') + '/VivoNote/corpus';
+  const env = (globalThis as any).process.env, dir = (env.VIVONOTE_DATA ?? '') + '/corpus';
   const files: string[] = existsSync(dir) ? readdirSync(dir) : [];
   it.skipIf(!files.length)('真实语料里的表格都可编辑，改动后其余内容不变', () => {
     let total = 0, editable = 0, notes = 0, kept = 0;

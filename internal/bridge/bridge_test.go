@@ -287,7 +287,12 @@ func TestPipeSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 	sid, _ := currentSID()
-	if got := sd.String(); !strings.Contains(got, "D:P(A;;FA;;;"+sid.String()+")") || strings.Count(got, "(") != 1 {
+	// 内置账户的 SID 会显示成缩写（如 LA），所以期望值也转换一遍再比
+	want, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sd.String(); !strings.HasSuffix(got, want.String()) || strings.Count(got, "(") != 1 {
 		t.Error("只应允许当前用户", got)
 	}
 	if !ownedByMe(nc) {

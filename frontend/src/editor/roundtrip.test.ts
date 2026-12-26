@@ -10,7 +10,7 @@ const trip = (html: string) => serialize(parseHTML(html));
 
 // 语料是用户的私人笔记：失败信息只含 guid 前 8 位，绝不输出内容
 const env = (globalThis as any).process.env;
-const dir = (env.LOCALAPPDATA ?? '') + '/VivoNote/corpus';
+const dir = (env.VIVONOTE_DATA ?? '') + '/corpus';
 const files: string[] = existsSync(dir) ? readdirSync(dir).filter((f: string) => f.endsWith('.html')) : [];
 
 describe.skipIf(!files.length)('真实语料', () => {

@@ -31,3 +31,10 @@ const SKINS = new Set(['102', '103', '104', '105', '1', '3', '4', '6', '7', '8',
 
 /** 笔记背景对应的 CSS 类；白色和未知编号返回空串。 */
 export const skinClass = (bg: string) => (SKINS.has(bg) ? `skin-${bg}` : '');
+
+/** 剩余时间：「约 2 天后」「约 5 小时后」；已过为「已」。 */
+export function leftText(ms: number): string {
+  if (ms <= 0) return '已';
+  const hours = ms / 3_600_000;
+  return hours < 24 ? `约 ${Math.max(1, Math.floor(hours))} 小时后` : `约 ${Math.round(hours / 24)} 天后`;
+}

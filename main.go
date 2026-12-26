@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -52,14 +54,32 @@ func main() {
 	eng := syncer.New(st)
 	login := &loginFlow{}
 	shell := newShell(dataDir, eng.SetWindowOpen)
+	notifier, notify := newNotifier(shell.show)
+	exp := &expiry{
+		visible: func() bool { w := shell.window(); return w != nil && w.IsVisible() },
+		notify:  notify,
+		changed: func(i LoginInfo) {
+			if login.app != nil {
+				login.app.Event.Emit("login-info", i)
+			}
+		},
+	}
+	shell.expiry, shell.login = exp, login.Open
+	login.canceled = shell.show
 	svc := service.New(st, eng, service.Hooks{
 		OnLogin: login.Open,
 		OnLogout: func() {
 			if err := os.Remove(credPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 				log.Println("清除凭证失败:", err)
 			}
+			exp.set(time.Time{})
 		},
-		Emit: func(name string, data any) { login.app.Event.Emit(name, data) },
+		Emit: func(name string, data any) {
+			if s, ok := data.(syncer.State); ok {
+				go exp.onState(s)
+			}
+			login.app.Event.Emit(name, data)
+		},
 	})
 	shell.st, shell.svc, shell.onSync = st, svc, eng.SyncNow
 	exe, err := os.Executable()
@@ -88,6 +108,7 @@ func main() {
 			application.NewService(svc),
 			application.NewService(shell),
 			application.NewService(ag.Panel),
+			notifier,
 		},
 		Assets: application.AssetOptions{
 			Handler:        routes(service.ResHandler(svc)),
@@ -95,6 +116,10 @@ func main() {
 			DisableLogging: true,
 		},
 		RawMessageHandler: login.HandleRaw,
+		ErrorHandler:      func(err error) { recordError(shell, "框架错误: "+err.Error(), "") },
+		PanicHandler: func(p *application.PanicDetails) {
+			recordError(shell, fmt.Sprint("panic: ", p.Error), p.FullStackTrace)
+		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "vivonote-desktop",
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
@@ -114,8 +139,11 @@ func main() {
 			if err := st.Close(); err != nil {
 				log.Println("关闭笔记库:", err)
 			}
+			shell.crash.clean()
 		},
 	})
+	// 走到这里说明是唯一实例（第二个实例在 application.New 里就退出了）
+	shell.crash = startCrashLog(dataDir)
 	login.app, shell.app = app, app
 	login.done = func(c creds.Creds) {
 		if err := connect(c); err != nil {
@@ -123,9 +151,15 @@ func main() {
 			app.Dialog.Error().SetTitle("登录未生效").SetMessage(err.Error()).Show()
 			return
 		}
+		at := time.Now()
+		if old, err := creds.Load(credPath); err == nil && old.Token == c.Token { // 网页沿用了旧凭证，期限不变
+			at = loggedAt(old, credPath)
+		}
+		c.LoggedAt = at.UnixMilli()
 		if err := creds.Save(credPath, c); err != nil {
 			log.Println("保存凭证失败:", err)
 		}
+		exp.set(at)
 		shell.show()
 	}
 	c, err := creds.Load(credPath)
@@ -134,9 +168,17 @@ func main() {
 		if err := connect(c); err != nil {
 			log.Println("无法使用已保存的登录:", err)
 		}
+		exp.set(loggedAt(c, credPath))
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Println("读取凭证失败，需要重新登录:", err)
 	}
+	go func() {
+		time.Sleep(time.Minute) // 等界面和通知服务就绪
+		for {
+			exp.check(time.Now())
+			time.Sleep(time.Hour)
+		}
+	}()
 	eng.Start(context.Background())
 	ag.Start()
 	shell.buildTray(trayIcon)
@@ -182,4 +224,12 @@ func sameOriginOnly(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func recordError(s *Shell, what, detail string) {
+	if s.crash != nil {
+		s.crash.record(what, detail)
+	} else {
+		log.Println(what)
+	}
 }

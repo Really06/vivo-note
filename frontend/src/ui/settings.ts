@@ -5,11 +5,12 @@ import { DEFAULT_KEYMAP, lookup, type Keymap } from '../keys';
 import { setTheme } from '../theme';
 import { h, icon, iconButton, type IconName } from './dom';
 import { button, group, row, size } from './form';
+import { fullTime, leftText } from './format';
 import { McpPanel } from './mcpPanel';
 import './settings.css';
 import { attempt, toast } from './toast';
 
-interface Callbacks { login(): void; logout(): void; closed(): void; keymap(m: Keymap): void }
+interface Callbacks { login(): void; relogin(): void; logout(): void; closed(): void; keymap(m: Keymap): void }
 
 const LIGHT: [string, number][] = [['立即', 0], ['1 分钟', 1], ['5 分钟', 5], ['15 分钟', 15], ['30 分钟', 30], ['从不', -1]];
 const THEMES: [string, Settings['theme']][] = [['跟随系统', 'system'], ['浅色', 'light'], ['深色', 'dark']];
@@ -213,14 +214,28 @@ export class SettingsPage {
   private account(): Node[] {
     const s = this.state;
     const ok = !!s?.loggedIn && !s.needLogin;
-    return [group('', row('vivo 账号', ok ? '已登录。登录凭证加密保存在本机，有效期约 14 天' : '未登录，笔记暂不同步',
-      ok ? button('退出登录', () => this.cb.logout(), 'danger') : button('登录', () => this.cb.login(), 'main')))];
+    const until = h('span', { class: 'set-hint' }, '…');
+    if (ok) {
+      void api.getLogin().then((i) => {
+        until.textContent = i.expires ? `${fullTime(i.expires)}（${leftText(i.expires - Date.now())}到期）。到期前三天会提醒` : '';
+      }, () => {});
+    }
+    return [group('',
+      row('vivo 账号', ok ? '已登录。登录凭证加密保存在本机' : '未登录，笔记暂不同步',
+        ok ? button('退出登录', () => this.cb.logout(), 'danger') : button('登录', () => this.cb.login(), 'main')),
+      ok && row('登录有效期', until, button('重新登录', () => this.cb.relogin())))];
   }
 
   private about(): Node[] {
     const ver = h('span', { class: 'set-hint' });
-    void api.getAppInfo().then((i) => { ver.textContent = i.version; }, () => {});
+    const last = h('span', { class: 'set-hint' }, '记录启动、同步错误和崩溃，不含笔记内容');
+    void api.getAppInfo().then((i) => {
+      ver.textContent = i.version;
+      const c = i.lastCrash;
+      if (c) last.textContent = `上次没有正常退出（${fullTime(c.time)}）：${c.crashed ? '程序崩溃，点右侧查看记录' : '没有崩溃记录，可能是被结束进程、关机或断电'}`;
+    }, () => {});
     return [group('', row('版本', '', ver),
+      row('运行日志', last, button('打开', () => void attempt('打开日志', api.openLog))),
       row('说明', '非官方客户端，仅供个人使用。通过 vivo 办公套件网页版的接口同步，对方改版可能导致暂时无法同步，本地笔记不受影响'))];
   }
 

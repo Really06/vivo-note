@@ -25,18 +25,23 @@ frontend/src/ui/        三栏界面
 interface State { loggedIn: boolean; needLogin: boolean; syncing: boolean; online: boolean; pending: number; lastSync: number; error: string; firstSync?: {done: number; total: number} }
 interface Notebook { guid: string; name: string; parentGuid: string; color: string; sort: number; count: number }
 interface NoteItem { guid: string; title: string; digest: string; notebookGuid: string; createTime: number; updateTime: number; stickTop: boolean; bgColor: string; type: number; encrypted: boolean; trashed: boolean; pending: boolean; thumb: string /* 首张图片资源 guid 或 "" */ }
-interface NoteDetail extends NoteItem { remoteRev: number /* 每当同步用远端版本替换本地标题或正文时加一 */; content: string; contentReady: boolean; resources: {guid: string; name: string; mime: string; category: number}[] }
+interface NoteDetail extends NoteItem { remoteRev: number /* 每当标题或正文在编辑器之外被改（同步换成远端版本、外部工具写入、待办视图勾选或添加）时加一 */; content: string; contentReady: boolean; resources: {guid: string; name: string; mime: string; category: number}[] }
 
 GetState(): State
 Login(): void                       // 打开登录窗口
 Logout(): void                      // 清除凭证，保留本地笔记
 SyncNow(): void
-ListNotebooks(): {all: number; unfiled: number; trash: number; books: Notebook[]}
+ListNotebooks(): {all: number; unfiled: number; trash: number; todos: number /* 未完成待办总数 */; books: Notebook[]}
 ListNotes(q: {scope: "all"|"unfiled"|"trash"|"book"; notebookGuid?: string; query?: string; sort: "update"|"create"}): NoteItem[]   // 置顶在前
 GetNote(guid): NoteDetail
 SaveNote(r: {guid: string; remoteRev: number; title?: string; content?: string}): {note: NoteItem; conflictGuid: string}
                                     // 与库中相同则什么都不做。remoteRev 与库中不符 = 编辑期间远端版本已写入：
                                     // 不覆盖原笔记，把提交的内容另存为冲突副本，conflictGuid 为副本 guid，否则为 ""
+ListTodos(q: {filter: "open"|"done"|"all"; notebookGuid: string /* "" = 全部，"0" = 未分类 */; query: string}):
+  {note: NoteItem; notebook: string /* 层级路径 */; open: number; done: number; editable: boolean; items: {index: number; text: string; done: boolean}[]}[]
+                                    // 按笔记分组，置顶在前；只含正常、未加密、正文就绪的笔记，不计没有文字的空项。open/done 不受筛选影响
+SetTodoDone(guid, index: number, text: string, done: boolean): void         // text 与第 index 项当前文字不符则报错，不写入
+AddTodo(guid, text: string): void                                           // 接在最后一个清单末尾，没有清单则在正文末尾新建
 CreateNote(notebookGuid: string): NoteDetail                                // 只写本地，内容和标题都为空时不上传
 TrashNote(guid) RestoreNote(guid) MoveNote(guid, notebookGuid) SetStickTop(guid, on: boolean): void
 CreateNotebook(name: string, parentGuid: string): Notebook   // parentGuid "" = 顶层；最多 3 级
@@ -53,6 +58,7 @@ AddImage(noteGuid, name, mime, dataBase64): {guid: string; name: string}    // �
 - `NoteItem.snippet: string`：仅在 ListNotes 带 query 且命中正文时非空，为命中处前后约 60 字的纯文本；界面用它代替摘要并高亮关键词。
 - 笔记本的新建、重命名、删除必须联网，直接在云端完成后再同步到本地；失败时返回可直接显示的中文错误。
 - 附件地址：`/res/{资源guid}`，缩略图 `/res/{资源guid}?thumb=1`。
+- `SetTodoDone`、`AddTodo` 在一个事务里读出最新正文、局部修改、写回（`store.EditContent`），并让 `remoteRev` 加一：编辑器里没保存的旧内容之后保存时走冲突副本，不会盖掉勾选结果。界面在调用前先保存编辑器内容，写入后编辑器随 `notes-changed` 重新载入。云端有新正文尚未下载完时拒绝写入。
 - 事件（Wails Event）：`state` 携带 State；`notes-changed` 携带 `{guids: string[]}`（空数组 = 整体刷新）。
 
 ## 窗口生命周期与轻量模式（外壳负责）
@@ -68,8 +74,11 @@ AddImage(noteGuid, name, mime, dataBase64): {guid: string; name: string}    // �
 interface Settings { autostart: boolean; startHidden: boolean; lightAfterMinutes: number; hotkey: string /* 空 = 停用 */; theme: "system"|"light"|"dark"; zoom: number /* 百分比 */; rememberWindow: boolean; closeAction: "tray"|"exit"; keymap: {template: string; overrides: Record<string, string[]>} /* 见 frontend/src/keys.ts */ }
 GetSettings(): Settings
 SaveSettings(s: Settings): Settings        // 立即生效；快捷键被占用等返回中文错误，且不改动原设置
-GetAppInfo(): {version: string; dataDir: string; dbBytes: number; cacheBytes: number}
+GetAppInfo(): {lastCrash: {time: number; crashed: boolean; version: string} | null; version: string; dataDir: string; dbBytes: number; cacheBytes: number}
 OpenDataDir(): void
+OpenLog(): void
+GetLogin(): {loggedAt: number; expires: number; soon: boolean}   // 事件 login-info 携带同样内容
+Relogin(): void                            // 保存并关闭窗口 → 清 WebView cookie → 登录窗口；原凭证在新登录成功前有效
 ClearImageCache(): number                  // 返回释放的字节数；未上传的图片不清
 ExportNote(guid: string, format: "md"|"txt"): boolean  // 导出一条，取消返回 false
 ExportPDF(guid: string, html: string): boolean   // html 由 frontend/src/print.ts 排好版，用系统 Edge 在后台转成 PDF

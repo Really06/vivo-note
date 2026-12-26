@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	version       = "0.3.1"
+	version       = "0.4.0"
 	defaultHotkey = "Ctrl+Alt+N"
 	hiddenArg     = "--hidden" // 开机自启时带上，不显示窗口
 )
@@ -234,11 +234,26 @@ type AppInfo struct {
 	DataDir    string `json:"dataDir"`
 	DBBytes    int64  `json:"dbBytes"`
 	CacheBytes int64  `json:"cacheBytes"`
+	// LastCrash 是上次非正常结束的情况，没有则为空。
+	LastCrash *abnormalExit `json:"lastCrash"`
 }
 
 func (s *Shell) GetAppInfo() AppInfo {
 	db, cache := s.st.Sizes()
-	return AppInfo{version, s.dataDir, db, cache}
+	i := AppInfo{Version: version, DataDir: s.dataDir, DBBytes: db, CacheBytes: cache}
+	if s.crash != nil {
+		i.LastCrash = s.crash.last
+	}
+	return i
+}
+
+// OpenLog 用系统默认程序打开日志：有崩溃记录时打开崩溃日志，否则打开运行日志。
+func (s *Shell) OpenLog() error {
+	p := filepath.Join(s.dataDir, "app.log")
+	if s.crash != nil && s.crash.last != nil && s.crash.last.Crashed {
+		p = s.crash.trace()
+	}
+	return exec.Command("notepad.exe", p).Start()
 }
 
 func (s *Shell) OpenDataDir() error { return exec.Command("explorer.exe", s.dataDir).Start() }

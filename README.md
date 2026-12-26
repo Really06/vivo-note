@@ -5,6 +5,7 @@ vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wa
 - 运行：`build/VivoNote.exe`。`Ctrl+Alt+N`（可改）或托盘图标打开窗口；关闭窗口后进入轻量模式。设置：左下角齿轮或 `Ctrl+,`。
 - 构建：`sh build.sh`（需要 Go、Node；首次先在 `frontend/` 执行 `npm ci`）。改了图标或版本信息：`go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64`。
 - 测试：`go test ./...`，`cd frontend && npm test`。
+- 日志：`%LOCALAPPDATA%\VivoNote\app.log`（运行）、`crash.log`（崩溃堆栈）；`running.json` 仅运行期间存在，下次启动时还在说明上次没有正常退出。
 - 数据目录：`%LOCALAPPDATA%\VivoNote`（凭证经 DPAPI 加密；`notes.db` 是本地笔记库，未加密）。
 
 ## 文档

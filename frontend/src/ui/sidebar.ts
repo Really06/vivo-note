@@ -5,6 +5,7 @@ import { h, icon, iconButton, type IconName } from './dom';
 export interface Place { scope: Scope; notebookGuid?: string }
 interface Callbacks {
   pick(p: Place): void;
+  todos(): void;
   addBook(): void;
   bookMenu(book: Notebook, depth: number, at: HTMLElement | { x: number; y: number }): void;
   sync(): void; account(anchor: HTMLElement): void; settings(): void;
@@ -52,14 +53,15 @@ export class Sidebar {
         tip(iconButton('gear', '设置', () => cb.settings()), '设置', 'settings')));
   }
 
-  render(data: NotebookList, current: Place): void {
+  render(data: NotebookList, current: Place | 'todos'): void {
     const focused = this.el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
-    const row = (name: string, count: number, place: Place, ic: IconName, depth = 0, color = '') => {
-      const active = place.scope === current.scope && place.notebookGuid === current.notebookGuid;
+    const row = (name: string, count: number, place: Place | 'todos', ic: IconName, depth = 0, color = '') => {
+      const active = place === 'todos' || current === 'todos' ? place === current
+        : place.scope === current.scope && place.notebookGuid === current.notebookGuid;
       const b = h('button', {
         class: active ? 'place active' : 'place',
-        attrs: { type: 'button', title: name, 'data-id': place.notebookGuid ?? place.scope },
-        on: { click: () => this.cb.pick(place) },
+        attrs: { type: 'button', title: name, 'data-id': place === 'todos' ? place : place.notebookGuid ?? place.scope },
+        on: { click: () => (place === 'todos' ? this.cb.todos() : this.cb.pick(place)) },
       }, icon(ic), h('span', { class: 'place-name' }, name), h('span', { class: 'place-count' }, String(count)));
       if (active) b.setAttribute('aria-current', 'true');
       if (depth) b.style.paddingLeft = `${10 + depth * 16}px`;
@@ -81,6 +83,7 @@ export class Sidebar {
     this.list.replaceChildren(
       row('全部', data.all, { scope: 'all' }, 'notes'),
       row('未分类', data.unfiled, { scope: 'unfiled' }, 'inbox'),
+      row('待办', data.todos, 'todos', 'todo'),
       h('div', { class: 'place-group' }, h('span', {}, '笔记本'), iconButton('plus', '新建笔记本', () => this.cb.addBook())),
       ...flattenBooks(data.books).map(bookRow));
     this.bottom.replaceChildren(row('最近删除', data.trash, { scope: 'trash' }, 'trash'));

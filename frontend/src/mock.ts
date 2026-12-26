@@ -1,7 +1,7 @@
 // 浏览器开发用的假后端，内容全部虚构，生产构建不包含。
-// 地址参数：?mock=login | relogin | offline | firstsync | empty
+// 地址参数：?mock=todos（大量待办）| login | relogin | offline | firstsync | empty
 // 控制台：mock.state({...})、mock.remoteEdit(guid?)、mock.failSave(true)、mock.failOn('笔记 guid', …)
-import type { Backend, Draft, EventMap, NoteDetail, NoteItem, NoteQuery, Notebook, Settings, State, AgentCall, AgentConfig, AgentConfirm, AgentStatus } from './api';
+import type { TodoGroup, TodoQuery, Backend, Draft, EventMap, NoteDetail, NoteItem, NoteQuery, Notebook, Settings, State, AgentCall, AgentConfig, AgentConfirm, AgentStatus } from './api';
 import { findAll } from './search';
 
 const DAY = 86_400_000;
@@ -51,6 +51,8 @@ function picture(guid: string): string {
 
 const plain = (html: string) =>
   (new DOMParser().parseFromString(html.replace(/<\/(p|li|todo-item)>/g, '\n$&'), 'text/html').body.textContent ?? '').trim();
+const todosOf = (html: string) => [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('todo-item')]
+  .map((el, index) => ({ index, text: (el.textContent ?? '').trim(), done: el.getAttribute('done') === 'true' }));
 const digest = (html: string) => plain(html).slice(0, 120);
 /** 与 internal/store 的 Snippet 相同。 */
 const snippet = (html: string, query: string) => {
@@ -71,6 +73,14 @@ export function createMock(): Backend {
     });
   });
 
+  if (mode === 'todos') {
+    for (let i = 0; i < 22; i++) {
+      const guid = `todo-${i}`, updateTime = now - (i + 1) * DAY;
+      const content = todo(...Array.from({ length: i ? 75 : 1000 }, (_, k): [string, boolean] => [`第 ${k + 1} 项，虚构的待办事项${k % 9 ? '' : '，这一条特别长，用来检查换行：先整理材料，再核对清单，最后把结果发给大家确认一遍并归档保存'}`, k % 4 !== 0]));
+      notes.set(guid, { guid, title: `清单 ${i + 1}`, notebookGuid: i % 2 ? 'nb-work' : '0', createTime: updateTime, updateTime, stickTop: false, bgColor: '101', type: 1, encrypted: false, trashed: false, pending: false, thumb: '', snippet: '', contentReady: true, resources: [], remoteRev: 0, content, digest: digest(content) });
+    }
+  }
+
   let state: State = {
     loggedIn: mode !== 'login', needLogin: mode === 'relogin', syncing: mode === 'firstsync', online: mode !== 'offline',
     pending: mode === 'offline' ? 2 : 0, lastSync: mode === 'login' || mode === 'firstsync' ? 0 : now - 60_000, error: '',
@@ -82,7 +92,7 @@ export function createMock(): Backend {
     .map(([tool, title, summary, result], i) => ({ id: String(i), time: now - i * 600_000, client: 'claude-code', tool, title, summary, result, message: result === 'error' ? '笔记已变化，未执行' : '', undoable: result === 'ok' && !!title, undone: false }));
   let confirms: AgentConfirm[] = [];
   const pictures = new Map<string, string>();
-  const listeners: { [K in keyof EventMap]: ((d: EventMap[K]) => void)[] } = { state: [], 'prepare-close': [], 'open-settings': [], 'agent-status': [], 'agent-confirm': [], 'agent-call': [], 'agent-flush': [], export: [], 'notes-changed': [] };
+  const listeners: { [K in keyof EventMap]: ((d: EventMap[K]) => void)[] } = { state: [], 'prepare-close': [], 'open-settings': [], 'login-info': [], 'agent-status': [], 'agent-confirm': [], 'agent-call': [], 'agent-flush': [], export: [], 'notes-changed': [] };
   const changed = (...guids: string[]) => setTimeout(() => listeners['notes-changed'].forEach((f) => f({ guids })), 20);
   const setState = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.state.forEach((f) => f(state)); };
   let failSave = false;
@@ -98,6 +108,9 @@ export function createMock(): Backend {
     return n;
   };
   const patch = (guid: string, v: Partial<NoteDetail>) => { if (failOn.includes(guid)) throw new Error('模拟操作失败'); Object.assign(must(guid), v, { pending: true }); changed(guid); };
+  /** 编辑器之外的修改：版本号加一，编辑器里的旧内容再保存时会成为冲突副本。 */
+  const edited = (guid: string, content: string) =>
+    patch(guid, { content, digest: digest(content), remoteRev: must(guid).remoteRev + 1, updateTime: Date.now() });
   const live = () => [...notes.values()].filter((n) => !n.trashed);
 
   const methods: Record<string, (...args: never[]) => unknown> = {
@@ -114,8 +127,32 @@ export function createMock(): Backend {
     },
     ListNotebooks: () => ({
       all: live().length, unfiled: live().filter((n) => n.notebookGuid === '0').length, trash: notes.size - live().length,
+      todos: live().reduce((sum, n) => sum + todosOf(n.content).filter((t) => t.text && !t.done).length, 0),
       books: books.map((b) => ({ ...b, count: live().filter((n) => n.notebookGuid === b.guid).length })),
     }),
+    ListTodos: ({ filter, notebookGuid, query }: TodoQuery): TodoGroup[] => {
+      const q = query.toLowerCase();
+      return live().filter((n) => !n.encrypted && n.contentReady && (!notebookGuid || n.notebookGuid === notebookGuid))
+        .sort((a, b) => Number(b.stickTop) - Number(a.stickTop) || b.updateTime - a.updateTime)
+        .map((n) => {
+          const all = todosOf(n.content).filter((t) => t.text), done = all.filter((t) => t.done).length;
+          return {
+            note: item(n), notebook: books.find((b) => b.guid === n.notebookGuid)?.name ?? '未分类', open: all.length - done, done, editable: n.type === 1,
+            items: all.filter((t) => (filter === 'all' || t.done === (filter === 'done')) && (n.title.toLowerCase().includes(q) || t.text.toLowerCase().includes(q))),
+          };
+        }).filter((g) => g.items.length);
+    },
+    SetTodoDone: (guid: string, index: number, text: string, done: boolean) => {
+      const t = todosOf(must(guid).content)[index];
+      if (t?.text !== text) throw new Error('笔记已变化，请刷新后再试');
+      let i = 0;
+      edited(guid, must(guid).content.replace(/<todo-item done="\w+">/g, (tag) => (i++ === index ? `<todo-item done="${done}">` : tag)));
+    },
+    AddTodo: (guid: string, text: string) => {
+      const { content } = must(guid), at = content.lastIndexOf('</vnote-todo>');
+      const html = `<todo-item done="false">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</todo-item>`;
+      edited(guid, content.slice(0, at) + html + content.slice(at));
+    },
     ListNotes: (q: NoteQuery) => {
       const key = q.sort === 'create' ? 'createTime' : 'updateTime';
       const text = q.query?.toLowerCase();
@@ -178,7 +215,10 @@ export function createMock(): Backend {
       if (v.hotkey === 'Ctrl+Alt+X') throw new Error('快捷键 Ctrl+Alt+X 无法使用，可能已被其他程序占用');
       return settings = v;
     },
-    'Shell.GetAppInfo': () => ({ version: '0.0.0-dev', dataDir: 'C:\\示例\\VivoNote', dbBytes: 3_100_000, cacheBytes: 82_000_000 }),
+    'Shell.GetAppInfo': () => ({ version: '0.0.0-dev', dataDir: 'C:\\示例\\VivoNote', dbBytes: 3_100_000, cacheBytes: 82_000_000, lastCrash: mode === 'expiring' ? { time: now - 7_200_000, crashed: false, version: '0.0.0' } : null }),
+    'Shell.GetLogin': () => (mode === 'expiring' ? { loggedAt: now - 12 * DAY, expires: now + 2 * DAY, soon: true } : { loggedAt: now - DAY, expires: now + 13 * DAY, soon: false }),
+    'Shell.Relogin': () => {},
+    'Shell.OpenLog': () => {},
     'Shell.OpenDataDir': () => {},
     'Shell.CreateShortcut': () => {},
     'Shell.ClearImageCache': () => 80_000_000,

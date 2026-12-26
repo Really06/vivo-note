@@ -39,6 +39,9 @@ type loginFlow struct {
 	app  *application.App
 	win  *application.WebviewWindow
 	done func(creds.Creds)
+	ok   bool // 本次窗口已取得凭证
+	// canceled 在没登录就关掉窗口时调用，回到主窗口。
+	canceled func()
 }
 
 // Open 打开登录窗口；已打开则只聚焦。
@@ -52,7 +55,7 @@ func (l *loginFlow) Open() {
 	w := l.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: loginWindowName, Title: "登录 vivo 账号", Width: 1000, Height: 720, URL: loginURL,
 	})
-	l.win = w
+	l.win, l.ok = w, false
 	w.OnWindowEvent(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) {
 		// 外部页面不会加载 Wails 运行时，这里手动标记就绪，ExecJS 才会执行。
 		w.HandleMessage("wails:runtime:ready")
@@ -60,8 +63,12 @@ func (l *loginFlow) Open() {
 	})
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		l.mu.Lock()
+		canceled := !l.ok
 		l.win = nil
 		l.mu.Unlock()
+		if canceled {
+			go l.canceled()
+		}
 	})
 }
 
@@ -77,6 +84,9 @@ func (l *loginFlow) HandleRaw(w application.Window, msg string, o *application.O
 	if json.Unmarshal([]byte(strings.TrimPrefix(msg, credPrefix)), &c) != nil || c.Token == "" || c.OpenID == "" {
 		return
 	}
+	l.mu.Lock()
+	l.ok = true
+	l.mu.Unlock()
 	w.Close()
 	l.done(c)
 }

@@ -25,7 +25,7 @@ https://passport.vivo.com.cn/#/login?client_id=131&redirect_uri=https%3A%2F%2Fpc
   `source: 1`、`version`、`deviceId` 官方会带，但不是必需。
 - 凭证来源：登录后在同源页面 `GET /note-api/account/getUserCookie`（带 Cookie），取
   `vivo_account_cookie_iqoo_openid` → `openId`，`vivo_account_cookie_iqoo_vivotoken` → `token`。
-- 本地程序建议：内嵌 WebView 打开上面的登录链接 → 到达 `/suite` 后在页面内调用 `getUserCookie` → 存入系统凭据库（Windows 凭据管理器/DPAPI）。遇到 401 重新登录。token 有效期未测。
+- 本地程序建议：内嵌 WebView 打开上面的登录链接 → 到达 `/suite` 后在页面内调用 `getUserCookie` → 存入系统凭据库（Windows 凭据管理器/DPAPI）。遇到 401 重新登录。cookie 有效期 14 天，再次访问不会延长 [实测]。
 
 响应统一为 `{code, msg, data, ok}`：
 
@@ -136,6 +136,8 @@ AES 密钥与 IV 均为 16 位随机 `[0-9A-Z]`，由客户端生成；响应用
 | 表格 | `<vnote-table filename="TABLE_yyyyMMdd_HHmmssSS_guid(资源guid)"><table-tr><table-td>…`；单元格只有纯文字，单行直接写，多行每行一个 `<p>`；没有合并、列宽、背景。上限 40 行 × 12 列、每格 200 字、每条 50 张 [静态+语料] |
 | 分割线 | `<vnote-divider vcolor="black" type="line" size="1"></vnote-divider>`（line/dotted/smile/xxoo） |
 | 图片 | `<vnote-image filename="IMG_20261225_202212400_guid(资源guid).png"></vnote-image>`；靠 `filename` = 资源 `name` 对应，真实笔记里都没有 guid 属性 [实测] |
+| 录音 | `<vnote-audio duration="毫秒" filename="RECD_…_guid(资源guid)" name="显示名" index createdate type location>`；资源 name = filename + 扩展名（m4a/wav） [实测] |
+| 录音转文字 | `<vnote-rt rinfo="录音filename,3,0,字数,起始秒">文字</vnote-rt>`；这类笔记 `type=9` [实测] |
 | 其它 | `vnote-video`、`vnote-audio2`、`vnote-doc`、`vnote-audio`(录音)、`vnote-layout`、`vnote-symbol`、`vnote-font` [静态] |
 
 编辑器内部用的是另一套 DOM（如 `vnote-todo` → `<dl data-vnote-tag>`），由插件互转；只有 `editor.getContent()` 的结果才能上传。

@@ -28,13 +28,14 @@ export const ACTIONS: Action[] = [
   app('界面', 'focus', '专注模式'), app('界面', 'outline', '目录'),
   app('界面', 'zoomIn', '放大界面'), app('界面', 'zoomOut', '缩小界面'), app('界面', 'zoomReset', '恢复 100%'),
   app('界面', 'sidebar', '显示或隐藏笔记本栏'), app('界面', 'sync', '立即同步'), app('界面', 'settings', '打开设置'),
+  app('界面', 'todos', '待办视图'),
 ];
 
 type Keys = Record<string, string[]>;
 const common: Keys = {
   new: ['Ctrl+N'], save: ['Ctrl+S'], find: ['Ctrl+F'], search: ['Ctrl+Shift+F'], undo: ['Ctrl+Z'], redo: ['Ctrl+Y', 'Ctrl+Shift+Z'],
   bold: ['Ctrl+B'], italic: ['Ctrl+I'], underline: ['Ctrl+U'], done: ['Ctrl+Enter'], todo: ['Ctrl+D'],
-  zoomIn: ['Ctrl+='], zoomOut: ['Ctrl+-'], zoomReset: ['Ctrl+0'], settings: ['Ctrl+,'], focus: ['F11'], replace: ['Ctrl+H'],
+  zoomIn: ['Ctrl+='], zoomOut: ['Ctrl+-'], zoomReset: ['Ctrl+0'], settings: ['Ctrl+,'], focus: ['F11'], replace: ['Ctrl+H'], todos: ['Ctrl+Shift+D'],
 };
 
 export const TEMPLATES: { id: string; name: string; hint: string; keys: Keys }[] = [

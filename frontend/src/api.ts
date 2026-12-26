@@ -8,7 +8,7 @@ export interface State {
   firstSync?: { done: number; total: number };
 }
 export interface Notebook { guid: string; name: string; parentGuid: string; color: string; sort: number; count: number }
-export interface NotebookList { all: number; unfiled: number; trash: number; books: Notebook[] }
+export interface NotebookList { all: number; unfiled: number; trash: number; todos: number /* 未完成的待办 */; books: Notebook[] }
 export interface NoteItem {
   guid: string; title: string; digest: string; notebookGuid: string;
   createTime: number; updateTime: number; stickTop: boolean; bgColor: string;
@@ -19,6 +19,13 @@ export interface NoteItem {
 export interface Resource { guid: string; name: string; mime: string; category: number }
 /** remoteRev：每当同步用远端版本替换本地标题或正文时加一，保存时带回以防覆盖。 */
 export interface NoteDetail extends NoteItem { remoteRev: number; content: string; contentReady: boolean; resources: Resource[] }
+export type TodoFilter = 'open' | 'done' | 'all';
+/** notebookGuid 为空表示全部。 */
+export interface TodoQuery { filter: TodoFilter; notebookGuid: string; query: string }
+/** index 是正文中第几个待办；勾选时连同 text 一起核对。 */
+export interface TodoItem { index: number; text: string; done: boolean }
+/** open、done 是整条笔记的数量，不受筛选影响。 */
+export interface TodoGroup { note: NoteItem; notebook: string; open: number; done: number; editable: boolean; items: TodoItem[] }
 export type Scope = 'all' | 'unfiled' | 'trash' | 'book';
 export type Sort = 'update' | 'create';
 export interface NoteQuery { scope: Scope; notebookGuid?: string; query?: string; sort: Sort }
@@ -31,7 +38,8 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'; zoom: number; rememberWindow: boolean; keymap: Keymap;
 }
 export interface HistoryItem { guid: string; time: number; source: string }
-export interface AppInfo { version: string; dataDir: string; dbBytes: number; cacheBytes: number }
+export interface LoginInfo { loggedAt: number; expires: number; soon: boolean }
+export interface AppInfo { lastCrash: { time: number; crashed: boolean; version: string } | null; version: string; dataDir: string; dbBytes: number; cacheBytes: number }
 
 /** 未分类笔记的 notebookGuid。 */
 export const UNFILED = '0';
@@ -51,7 +59,7 @@ export interface ClientConfig { name: string; hint: string; text: string }
 
 export interface EventMap {
   'agent-status': AgentStatus; 'agent-confirm': unknown; 'agent-call': unknown; 'agent-flush': { id: string; guid: string };
-  state: State; 'prepare-close': unknown; 'open-settings': unknown; export: { done: number; total: number }; 'notes-changed': { guids: string[] } }
+  state: State; 'prepare-close': unknown; 'open-settings': unknown; 'login-info': LoginInfo; export: { done: number; total: number }; 'notes-changed': { guids: string[] } }
 
 /** 后端通道：真实环境为 Wails，普通浏览器开发时为 mock。 */
 export interface Backend {
@@ -89,6 +97,9 @@ export const api = {
   },
   listNotes: async (q: NoteQuery) => (await call<NoteItem[] | null>('ListNotes', q)) ?? [],
   getNote: (guid: string) => call<NoteDetail>('GetNote', guid),
+  listTodos: async (q: TodoQuery) => (await call<TodoGroup[] | null>('ListTodos', q)) ?? [],
+  setTodoDone: (guid: string, index: number, text: string, done: boolean) => call<void>('SetTodoDone', guid, index, text, done),
+  addTodo: (guid: string, text: string) => call<void>('AddTodo', guid, text),
   saveNote: (draft: Draft) => call<SaveResult>('SaveNote', draft),
   createNote: (notebookGuid: string) => call<NoteDetail>('CreateNote', notebookGuid),
   trashNote: (guid: string) => call<void>('TrashNote', guid),
@@ -108,6 +119,10 @@ export const api = {
   getSettings: () => call<Settings>('Shell.GetSettings'),
   saveSettings: (s: Settings) => call<Settings>('Shell.SaveSettings', s),
   getAppInfo: () => call<AppInfo>('Shell.GetAppInfo'),
+  getLogin: () => call<LoginInfo>('Shell.GetLogin'),
+  /** 提前重新登录：窗口会关闭，改为显示登录页，登录后自动回来。 */
+  relogin: () => call<void>('Shell.Relogin'),
+  openLog: () => call<void>('Shell.OpenLog'),
   openDataDir: () => call<void>('Shell.OpenDataDir'),
   createShortcut: () => call<void>('Shell.CreateShortcut'),
   clearImageCache: () => call<number>('Shell.ClearImageCache'),

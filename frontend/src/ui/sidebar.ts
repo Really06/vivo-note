@@ -6,7 +6,7 @@ interface Callbacks {
   pick(p: Place): void;
   addBook(): void;
   bookMenu(book: Notebook, depth: number, at: HTMLElement | { x: number; y: number }): void;
-  sync(): void; account(anchor: HTMLElement): void;
+  sync(): void; account(anchor: HTMLElement): void; settings(): void;
 }
 
 /** 按 parentGuid 展开成带层级的顺序（与官方一致，sort 大的在前）；父级不存在的当作顶层，循环引用也不会丢。 */
@@ -47,7 +47,8 @@ export class Sidebar {
     const user = iconButton('user', '账号', () => cb.account(user));
     user.setAttribute('aria-haspopup', 'menu');
     this.el = h('nav', { class: 'sidebar', attrs: { 'aria-label': '笔记本' } },
-      this.list, this.bottom, h('div', { class: 'sidebar-foot' }, this.dot, this.status, this.syncBtn, user));
+      this.list, this.bottom, h('div', { class: 'sidebar-foot' }, this.dot, this.status, this.syncBtn, user,
+        iconButton('gear', '设置 (Ctrl+,)', () => cb.settings())));
   }
 
   render(data: NotebookList, current: Place): void {

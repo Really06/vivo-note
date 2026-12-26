@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -81,8 +82,37 @@ func TestSearchAndPersist(t *testing.T) {
 	if err := s.Trash(a); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Note(a); err != ErrNotFound {
-		t.Error("从未上传的笔记应直接删除")
+	if n, err := s.Note(a); err != nil || n.Deleted != 0 {
+		t.Error("有内容的笔记应留在回收站", n, err)
+	}
+}
+
+func TestSnippet(t *testing.T) {
+	long := strings.Repeat("前", 50) + "\nİ说 Hello\n世界" + strings.Repeat("后", 80)
+	got := Snippet(long, " hELLO ")
+	if want := strings.Repeat("前", 6) + " İ说 Hello 世界" + strings.Repeat("后", 42); got != want {
+		t.Errorf("%q\n应为 %q", got, want)
+	}
+	for _, c := range [][2]string{{long, ""}, {long, "没有"}, {long, "前前"}, {long, "i̇"}, {"", "x"}} {
+		if got := Snippet(c[0], c[1]); got != "" {
+			t.Errorf("Snippet(%.10q, %q) = %q，应为空", c[0], c[1], got)
+		}
+	}
+	if q := strings.Repeat("后", 70); !strings.Contains(Snippet(long, q), q) {
+		t.Error("关键词较长时也要完整")
+	}
+
+	s := open(t)
+	n, _ := s.Create("")
+	title, body := "标题 Hello", "<p>"+strings.Repeat("前", 50)+"<b>He</b>llo</p>"
+	if _, _, _, err := s.Save(n.GUID, 0, &title, &body); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := s.List(Query{Scope: "all", Text: "hello"}); err != nil || len(l) != 1 || !strings.HasSuffix(Snippet(l[0].Plain, "hello"), "前Hello") {
+		t.Errorf("%+v %v", l, err)
+	}
+	if l, _ := s.List(Query{Scope: "all"}); l[0].Plain != "" || l[0].Content != "" {
+		t.Error("不搜索时不应读出正文")
 	}
 }
 
@@ -191,3 +221,42 @@ CREATE TABLE resources (
 CREATE INDEX resources_note ON resources(note_guid);
 CREATE TABLE backups (guid TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, time INTEGER NOT NULL);
 PRAGMA user_version=1;`
+
+func TestClearCacheKeepsUnsent(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	n, err := s.Create("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []string{"sent", "unsent"} {
+		if err := s.AddImage(n.GUID, g, g+".png", "png", 3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetUploaded("sent", &vivo.Resource{ResourceKey: "k", DomainAddr: "https://x"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []string{"sent", "unsent", "writing"} { // writing：库中还没有记录
+		if err := s.WriteBlob(b, false, []byte("abc")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.WriteBlob("sent", true, []byte("ab")); err != nil {
+		t.Fatal(err)
+	}
+	if freed, err := s.ClearCache(); err != nil || freed != 5 {
+		t.Error("释放", freed, err)
+	}
+	if _, err := s.ReadBlob("sent", false); err == nil {
+		t.Error("已上传的缓存应清除")
+	}
+	for _, b := range []string{"unsent", "writing"} {
+		if _, err := s.ReadBlob(b, false); err != nil {
+			t.Error(b, "不应清除")
+		}
+	}
+}

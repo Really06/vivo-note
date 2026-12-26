@@ -4,7 +4,7 @@ import { NoteSession, Saver, type SessionView } from './session';
 
 const note = (guid: string, content: string): NoteDetail => ({
   guid, title: '', digest: '', notebookGuid: '0', createTime: 0, updateTime: 0, stickTop: false, bgColor: '', type: 1,
-  encrypted: false, trashed: false, pending: false, thumb: '', remoteRev: 0, content, contentReady: true, resources: [],
+  encrypted: false, trashed: false, pending: false, thumb: '', snippet: '', remoteRev: 0, content, contentReady: true, resources: [],
 });
 
 function setup() {

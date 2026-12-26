@@ -66,6 +66,7 @@ type (
 		Trashed      bool   `json:"trashed"`
 		Pending      bool   `json:"pending"`
 		Thumb        string `json:"thumb"`
+		Snippet      string `json:"snippet"` // 仅搜索命中正文时非空
 	}
 	ResourceInfo struct {
 		GUID     string `json:"guid"`
@@ -167,7 +168,11 @@ func (s *Service) ListNotes(q ListQuery) ([]NoteItem, error) {
 	notes, err := s.st.List(store.Query{Scope: q.Scope, Book: q.NotebookGUID, Text: q.Query, ByCreate: q.Sort == "create"})
 	out := make([]NoteItem, 0, len(notes))
 	for _, n := range notes {
-		out = append(out, item(n))
+		it := item(n)
+		if !it.Encrypted {
+			it.Snippet = store.Snippet(n.Plain, q.Query)
+		}
+		out = append(out, it)
 	}
 	return out, err
 }

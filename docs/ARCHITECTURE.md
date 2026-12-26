@@ -3,10 +3,11 @@
 决定与规则见 [PLAN.md](PLAN.md)，接口见 [API.md](API.md)。原则：简单直接，不做多余抽象；注释和界面文字用简体中文。
 
 ```
-main.go login.go        外壳：窗口、登录、托盘、快捷键
+main.go shell.go settings.go login.go   外壳：窗口、托盘、快捷键、设置、登录
 internal/creds          DPAPI 凭证（已完成）
 internal/vivo           接口客户端；类型与 API 接口见 types.go
 internal/store          SQLite（modernc.org/sqlite，纯 Go，CGO 关闭）
+internal/notemd         正文转 Markdown（导出用）
 internal/syncer         同步引擎：拉取、推送、冲突
 internal/service        绑定给界面的方法 + /res/ 附件 HTTP 处理
 frontend/src/api.ts     界面调用后端的唯一入口（含浏览器内 mock）
@@ -46,6 +47,7 @@ AddImage(noteGuid, name, mime, dataBase64): {guid: string; name: string}    // �
 
 - 未分类的 notebookGuid 一律为 `"0"`；正文下载完成后发带该 guid 的 `notes-changed`。
 - 正文图片靠 `filename` 与该笔记资源的 `name` 相等来对应，一般没有 guid 属性。新图片命名 `IMG_yyyyMMdd_HHmmssSSS_guid({资源guid}).{ext}`。
+- `NoteItem.snippet: string`：仅在 ListNotes 带 query 且命中正文时非空，为命中处前后约 60 字的纯文本；界面用它代替摘要并高亮关键词。
 - 笔记本的新建、重命名、删除必须联网，直接在云端完成后再同步到本地；失败时返回可直接显示的中文错误。
 - 附件地址：`/res/{资源guid}`，缩略图 `/res/{资源guid}?thumb=1`。
 - 事件（Wails Event）：`state` 携带 State；`notes-changed` 携带 `{guids: string[]}`（空数组 = 整体刷新）。
@@ -56,6 +58,21 @@ AddImage(noteGuid, name, mime, dataBase64): {guid: string; name: string}    // �
 - 销毁前外壳发事件 `prepare-close`；界面保存正文后调用 `UIReady({guid, scroll})`，外壳收到后才销毁。10 秒没有回应则不销毁，恢复为隐藏状态并记日志，稍后重试。
 - 重新打开时界面调用 `GetViewState()` 取回 `{guid, scroll}` 并恢复。这两个方法在外壳的 `main.Shell` 服务上，不属于 `Service`。
 - 隐藏与轻量状态下引擎按低频同步（`SetWindowOpen(false)`），重新打开时 `SetWindowOpen(true)` 并立即同步一次。
+
+## 设置（外壳 `main.Shell`，存 `settings.json`）
+
+```ts
+interface Settings { autostart: boolean; startHidden: boolean; lightAfterMinutes: number; hotkey: string /* 空 = 停用 */; theme: "system"|"light"|"dark"; zoom: number /* 百分比 */; rememberWindow: boolean }
+GetSettings(): Settings
+SaveSettings(s: Settings): Settings        // 立即生效；快捷键被占用等返回中文错误，且不改动原设置
+GetAppInfo(): {version: string; dataDir: string; dbBytes: number; cacheBytes: number}
+OpenDataDir(): void
+ClearImageCache(): number                  // 返回释放的字节数；未上传的图片不清
+ExportNotes(): string                      // 选择目录后导出为 Markdown，返回目录；取消返回 ""。进度事件 export {done,total}
+SaveImage(guid: string): boolean           // 另存图片，取消返回 false
+```
+
+主题由界面在 `<html data-theme="light|dark">` 上切换，CSS 只认这个属性，不直接用 prefers-color-scheme。
 
 ## 同步规则
 

@@ -1,7 +1,8 @@
 // 浏览器开发用的假后端，内容全部虚构，生产构建不包含。
 // 地址参数：?mock=login | relogin | offline | firstsync | empty
-// 控制台：mock.state({...})、mock.remoteEdit(guid?)、mock.failSave(true)
-import type { Backend, Draft, EventMap, NoteDetail, NoteItem, NoteQuery, Notebook, State } from './api';
+// 控制台：mock.state({...})、mock.remoteEdit(guid?)、mock.failSave(true)、mock.failOn('笔记 guid', …)
+import type { Backend, Draft, EventMap, NoteDetail, NoteItem, NoteQuery, Notebook, Settings, State } from './api';
+import { findAll } from './search';
 
 const DAY = 86_400_000;
 const p = (...lines: string[]) => lines.map((s) => `<p>${s}</p>`).join('');
@@ -48,8 +49,14 @@ function picture(guid: string): string {
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="hsl(${hue} 55% 75%)"/><circle cx="470" cy="120" r="50" fill="#fff8"/><path d="M0 400V290L180 150l150 130 90-70 220 190z" fill="hsl(${hue} 40% 50%)"/></svg>`)}`;
 }
 
-const digest = (html: string) =>
-  (new DOMParser().parseFromString(html.replace(/<\/(p|li|todo-item)>/g, '\n$&'), 'text/html').body.textContent ?? '').trim().slice(0, 120);
+const plain = (html: string) =>
+  (new DOMParser().parseFromString(html.replace(/<\/(p|li|todo-item)>/g, '\n$&'), 'text/html').body.textContent ?? '').trim();
+const digest = (html: string) => plain(html).slice(0, 120);
+/** 与 internal/store 的 Snippet 相同。 */
+const snippet = (html: string, query: string) => {
+  const s = plain(html), at = findAll(s, query)[0] ?? -1;
+  return at + query.length <= 40 ? '' : s.slice(Math.max(0, at - 10)).slice(0, 60).replace(/\s+/g, ' ').trim();
+};
 
 export function createMock(): Backend {
   const mode = new URLSearchParams(location.search).get('mock');
@@ -60,7 +67,7 @@ export function createMock(): Backend {
     const content = s.content ?? '';
     notes.set(guid, {
       guid, title: '', notebookGuid: '0', createTime: now - (days + 5) * DAY, updateTime: now - days * DAY, stickTop: false, bgColor: '101',
-      type: 1, encrypted: false, trashed: false, pending: false, thumb: '', contentReady: true, resources: [], ...s, remoteRev: 0, content, digest: digest(content),
+      type: 1, encrypted: false, trashed: false, pending: false, thumb: '', snippet: '', contentReady: true, resources: [], ...s, remoteRev: 0, content, digest: digest(content),
     });
   });
 
@@ -69,11 +76,13 @@ export function createMock(): Backend {
     pending: mode === 'offline' ? 2 : 0, lastSync: mode === 'login' || mode === 'firstsync' ? 0 : now - 60_000, error: '',
     ...(mode === 'firstsync' ? { firstSync: { done: 37, total: 264 } } : {}),
   };
+  let settings: Settings = { autostart: false, startHidden: true, lightAfterMinutes: 5, hotkey: 'Ctrl+Alt+N', theme: 'system', zoom: 100, rememberWindow: true };
   const pictures = new Map<string, string>();
-  const listeners: { [K in keyof EventMap]: ((d: EventMap[K]) => void)[] } = { state: [], 'prepare-close': [], 'notes-changed': [] };
+  const listeners: { [K in keyof EventMap]: ((d: EventMap[K]) => void)[] } = { state: [], 'prepare-close': [], 'open-settings': [], export: [], 'notes-changed': [] };
   const changed = (...guids: string[]) => setTimeout(() => listeners['notes-changed'].forEach((f) => f({ guids })), 20);
   const setState = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.state.forEach((f) => f(state)); };
   let failSave = false;
+  let failOn: string[] = []; // 对这些笔记的移动、置顶、删除、恢复会失败
 
   const item = (n: NoteDetail): NoteItem => {
     const { content: _c, contentReady: _r, resources: _s, ...rest } = n;
@@ -84,7 +93,7 @@ export function createMock(): Backend {
     if (!n) throw new Error('笔记不存在');
     return n;
   };
-  const patch = (guid: string, v: Partial<NoteDetail>) => { Object.assign(must(guid), v, { pending: true }); changed(guid); };
+  const patch = (guid: string, v: Partial<NoteDetail>) => { if (failOn.includes(guid)) throw new Error('模拟操作失败'); Object.assign(must(guid), v, { pending: true }); changed(guid); };
   const live = () => [...notes.values()].filter((n) => !n.trashed);
 
   const methods: Record<string, (...args: never[]) => unknown> = {
@@ -109,9 +118,9 @@ export function createMock(): Backend {
       return [...notes.values()]
         .filter((n) => (q.scope === 'trash') === n.trashed
           && (q.scope !== 'unfiled' || n.notebookGuid === '0') && (q.scope !== 'book' || n.notebookGuid === q.notebookGuid)
-          && (!text || `${n.title}\n${digest(n.content)}`.toLowerCase().includes(text)))
+          && (!text || `${n.title}\n${plain(n.content)}`.toLowerCase().includes(text)))
         .sort((a, b) => Number(b.stickTop) - Number(a.stickTop) || b[key] - a[key])
-        .map(item);
+        .map((n) => ({ ...item(n), snippet: n.encrypted ? '' : snippet(n.content, text ?? '') }));
     },
     GetNote: (guid: string) => structuredClone(must(guid)),
     SaveNote: (d: Draft) => {
@@ -132,7 +141,7 @@ export function createMock(): Backend {
       const t = Date.now();
       const n: NoteDetail = {
         guid: crypto.randomUUID(), title: '', digest: '', notebookGuid, createTime: t, updateTime: t, stickTop: false, bgColor: '101', type: 1,
-        encrypted: false, trashed: false, pending: true, thumb: '', remoteRev: 0, content: '', contentReady: true, resources: [],
+        encrypted: false, trashed: false, pending: true, thumb: '', snippet: '', remoteRev: 0, content: '', contentReady: true, resources: [],
       };
       notes.set(n.guid, n);
       changed(n.guid);
@@ -160,6 +169,17 @@ export function createMock(): Backend {
     },
     'Shell.GetViewState': () => ({ guid: '', scroll: 0 }),
     'Shell.UIReady': () => {},
+    'Shell.GetSettings': () => settings,
+    'Shell.SaveSettings': (v: Settings) => {
+      if (v.hotkey === 'Ctrl+Alt+X') throw new Error('快捷键 Ctrl+Alt+X 无法使用，可能已被其他程序占用');
+      return settings = v;
+    },
+    'Shell.GetAppInfo': () => ({ version: '0.0.0-dev', dataDir: 'C:\\示例\\VivoNote', dbBytes: 3_100_000, cacheBytes: 82_000_000 }),
+    'Shell.OpenDataDir': () => {},
+    'Shell.CreateShortcut': () => {},
+    'Shell.ClearImageCache': () => 80_000_000,
+    'Shell.ExportNotes': () => 'C:\\示例',
+    'Shell.SaveImage': () => true,
     AddImage: (noteGuid: string, name: string, mime: string, data: string) => {
       const guid = crypto.randomUUID();
       pictures.set(guid, `data:${mime};base64,${data}`);
@@ -172,6 +192,7 @@ export function createMock(): Backend {
     mock: {
       state: setState,
       failSave: (on: boolean) => { failSave = on; },
+      failOn: (...guids: string[]) => { failOn = guids; },
       remoteEdit: (guid = 'note-1') => {
         const n = must(guid);
         patch(guid, { remoteRev: n.remoteRev + 1, content: `${n.content}<p>手机端追加的一行</p>`, updateTime: Date.now() });

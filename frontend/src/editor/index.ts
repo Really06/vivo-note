@@ -7,10 +7,13 @@ import { clipboardPlugin } from './clipboard';
 import { activeMarks, editingPlugins, fillStoredMarks, insertBlock, toCommand } from './commands';
 import { isLossless } from './compare';
 import './editor.css';
+import { createFind, type FindState } from './find';
 import { parseHTML } from './parse';
 import { HEADING_SIZE, schema } from './schema';
 import { differs, serialize } from './serialize';
 import { mousePlugin, nodeViews } from './views';
+
+export type { FindState };
 
 export interface EditorHandle {
   /** 载入正文，重置撤销历史，不触发 onChange。lossless 为 false 时强制只读。 */
@@ -26,6 +29,12 @@ export interface EditorHandle {
   run(cmd: Command): void;
   /** filename 即资源 name，正文靠它对应资源。 */
   insertImage(filename: string): void;
+  /** 查找并高亮，空串为结束；重新载入正文后仍有效。first 为 true 时从头开始，否则从当前位置往后。 */
+  find(query: string, first?: boolean): void;
+  findStep(delta: 1 | -1): void;
+  /** 光标移到当前查找结果之后。 */
+  findToCursor(): void;
+  selectedText(): string;
 }
 
 export type Command =
@@ -51,11 +60,14 @@ export interface EditorOptions {
   resUrl(guid: string, filename: string): string;
   onPasteImage(file: File): void;
   onOpenLink(url: string): void;
+  /** 查找结果的数量或当前项变化。 */
+  onFind?(s: FindState): void;
 }
 
 export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle {
+  const finder = createFind();
   const plugins: Plugin[] = [
-    clipboardPlugin(opts.onPasteImage), mousePlugin(opts.onOpenLink), ...editingPlugins(), history(),
+    clipboardPlugin(opts.onPasteImage), mousePlugin(opts.onOpenLink), ...editingPlugins(), history(), finder.plugin,
   ];
   let original = '', loaded: Node, lossless = true, readOnly = false;
 
@@ -82,15 +94,28 @@ export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle
       view.updateState(before.apply(tr));
       if (view.state.doc !== before.doc) opts.onChange();
       opts.onState(toolbarState(view.state));
+      reportFind();
     },
   });
+
+  let found = '';
+  const reportFind = () => {
+    const s = finder.state(view.state), now = JSON.stringify(s);
+    if (now === found) return;
+    found = now;
+    opts.onFind?.(s);
+  };
 
   const isDirty = () => differs(loaded, view.state.doc);
   return {
     load(html, o) {
       readOnly = o.readOnly;
       view.updateState(setDoc(html));
+      // 焦点不在编辑器时浏览器会把旧选区留在新正文上，看着像选中了文字
+      const sel = getSelection();
+      if (!view.hasFocus() && view.dom.contains(sel?.anchorNode ?? null)) sel!.removeAllRanges();
       opts.onState(toolbarState(view.state));
+      reportFind();
       return { lossless };
     },
     getHTML: () => (isDirty() ? serialize(view.state.doc) : original),
@@ -108,6 +133,10 @@ export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle
     insertImage(filename) {
       insertBlock(schema.nodes.image.create({ filename }))(view.state, view.dispatch);
     },
+    find: (query, first = false) => finder.query(view, query, first),
+    findStep: (delta) => finder.step(view, delta),
+    findToCursor: () => finder.moveCursor(view),
+    selectedText: () => view.state.doc.textBetween(view.state.selection.from, view.state.selection.to, '\n'),
   };
 }
 

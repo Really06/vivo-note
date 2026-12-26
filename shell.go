@@ -1,67 +1,71 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"vivonote/internal/service"
+	"vivonote/internal/store"
 )
 
 const (
-	hotkey         = "Ctrl+Alt+N"
 	prepareTimeout = 10 * time.Second
 	retryDelay     = time.Minute
 )
 
-// lightChoices 是托盘里可选的“关闭多久后进入轻量模式”。0 = 立即，-1 = 从不。
-var lightChoices = []struct {
+type lightChoice struct {
 	label   string
 	minutes int
-}{{"立即", 0}, {"1 分钟后", 1}, {"5 分钟后", 5}, {"15 分钟后", 15}, {"30 分钟后", 30}, {"从不", -1}}
-
-type settings struct {
-	LightAfterMinutes int `json:"lightAfterMinutes"`
 }
+
+// lightChoices 是托盘里可选的“关闭多久后进入轻量模式”。0 = 立即，-1 = 从不。
+var lightChoices = []lightChoice{{"立即", 0}, {"1 分钟后", 1}, {"5 分钟后", 5}, {"15 分钟后", 15}, {"30 分钟后", 30}, {"从不", -1}}
 
 // ViewState 是销毁窗口前的界面位置，重新打开时恢复。
 type ViewState struct {
 	GUID   string `json:"guid"`
 	Scroll int    `json:"scroll"`
+	// OpenSettings 表示这次打开窗口是为了进设置页。
+	OpenSettings bool `json:"openSettings,omitempty"`
 }
 
 // Shell 管理主窗口、托盘和轻量模式。导出方法会暴露给界面，只放界面需要的。
 type Shell struct {
 	app          *application.App
 	settingsPath string
+	dataDir      string
+	st           *store.Store
+	svc          *service.Service
 	onVisible    func(bool) // 窗口显示/隐藏时通知同步引擎
+	onSync       func()
+	tray         *application.SystemTray
 
-	mu    sync.Mutex
-	win   *application.WebviewWindow
-	timer *time.Timer
-	seq   int // 每次显示/隐藏加一，使过期的销毁流程作废
-	view  ViewState
-	set   settings
-	ready chan ViewState // 非 nil 表示正在等界面保存完毕
+	saving    sync.Mutex // SaveSettings 串行
+	exporting sync.Mutex
+
+	mu     sync.Mutex
+	win    *application.WebviewWindow
+	timer  *time.Timer
+	seq    int // 每次显示/隐藏加一，使过期的销毁流程作废
+	view   ViewState
+	set    Settings
+	bounds *windowState
+	ready  chan ViewState // 非 nil 表示正在等界面保存完毕
 
 	allowClose bool
 }
 
-func newShell(settingsPath string, onVisible func(bool)) *Shell {
-	s := &Shell{settingsPath: settingsPath, onVisible: onVisible, set: settings{LightAfterMinutes: 5}}
-	if b, err := os.ReadFile(settingsPath); err == nil {
-		if err := json.Unmarshal(b, &s.set); err != nil {
-			log.Println("读取设置失败，使用默认值:", err)
-		}
-	}
-	return s
+func newShell(dataDir string, onVisible func(bool)) *Shell {
+	path := filepath.Join(dataDir, "settings.json")
+	f := loadSettings(path)
+	return &Shell{settingsPath: path, dataDir: dataDir, onVisible: onVisible, set: f.Settings, bounds: f.Window}
 }
 
 // UIReady 由界面在保存完正文后调用，表示可以销毁窗口。
@@ -80,7 +84,30 @@ func (s *Shell) UIReady(v ViewState) {
 func (s *Shell) GetViewState() ViewState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.view
+	v := s.view
+	s.view.OpenSettings = false
+	return v
+}
+
+// openSettings 打开窗口并进入设置页。
+func (s *Shell) openSettings() {
+	s.mu.Lock()
+	open := s.win != nil
+	s.view.OpenSettings = !open
+	s.mu.Unlock()
+	s.show()
+	if open {
+		s.app.Event.Emit("open-settings")
+	}
+}
+
+// toggle 是全局快捷键：窗口在最前时隐藏，否则显示。
+func (s *Shell) toggle() {
+	if w := s.window(); w != nil && w.IsVisible() && !w.IsMinimised() && w.IsFocused() {
+		s.hide()
+		return
+	}
+	s.show()
 }
 
 // show 显示主窗口；处于轻量模式时重新创建。
@@ -95,16 +122,34 @@ func (s *Shell) show() {
 	w := s.win
 	s.mu.Unlock()
 	w.Show()
-	w.Restore()
+	if w.IsMinimised() {
+		w.UnMinimise()
+	}
 	w.Focus()
 	s.onVisible(true)
 }
 
 func (s *Shell) newWindow() *application.WebviewWindow {
-	w := s.app.Window.NewWithOptions(application.WebviewWindowOptions{
+	opt := application.WebviewWindowOptions{
 		Name: "main", Title: "原子笔记", Width: 1180, Height: 760, MinWidth: 760, MinHeight: 480, URL: "/",
+		Zoom:             float64(s.set.Zoom) / 100,
 		BackgroundColour: application.NewRGB(239, 241, 244),
-	})
+		Windows:          application.WindowsWindow{Theme: windowTheme(s.set.Theme)},
+	}
+	if s.set.dark(s.app) {
+		opt.BackgroundColour = application.NewRGB(21, 22, 24)
+	}
+	if b := s.bounds; s.set.RememberWindow && s.visibleBounds(b) {
+		opt.X, opt.Y, opt.Width, opt.Height, opt.InitialPosition = b.X, b.Y, b.Width, b.Height, application.WindowXY
+		if b.Maximised {
+			opt.StartState = application.WindowStateMaximised
+		}
+	} else if sc := s.app.Screen.GetPrimary(); sc != nil { // 小屏或高缩放时不能超出屏幕，否则标题栏会被顶出去
+		opt.Width = min(opt.Width, sc.WorkArea.Width-40)
+		opt.Height = min(opt.Height, sc.WorkArea.Height-40)
+	}
+	w := s.app.Window.NewWithOptions(opt)
+	w.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) { s.syncTitleBar() })
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		s.mu.Lock()
 		allow := s.allowClose
@@ -120,6 +165,7 @@ func (s *Shell) newWindow() *application.WebviewWindow {
 
 // hide 隐藏窗口，并按设置安排进入轻量模式。
 func (s *Shell) hide() {
+	s.rememberBounds()
 	s.mu.Lock()
 	if s.win == nil {
 		s.mu.Unlock()
@@ -211,57 +257,46 @@ func (s *Shell) prepareClose() error {
 	}
 }
 
-func (s *Shell) setLightAfter(minutes int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.set.LightAfterMinutes = minutes
-	b, _ := json.Marshal(s.set)
-	tmp := s.settingsPath + ".tmp"
-	err := os.WriteFile(tmp, b, 0o600)
-	if err == nil {
-		err = os.Rename(tmp, filepath.Clean(s.settingsPath))
-	}
-	if err != nil {
-		log.Println("保存设置失败:", err)
-	}
-	if s.timer != nil { // 正处于隐藏计时中，按新设置重新计时
-		s.stopTimer()
-		if minutes >= 0 {
-			s.schedule(time.Duration(minutes) * time.Minute)
-		}
-	}
-}
-
 func (s *Shell) quit() {
+	s.rememberBounds()
 	if err := s.prepareClose(); err != nil {
 		log.Println("退出前保存:", err)
 	}
 	s.app.Quit()
 }
 
-func (s *Shell) buildTray(icon []byte, syncNow func()) {
-	tray := s.app.SystemTray.New()
-	tray.SetIcon(icon)
-	tray.SetTooltip("原子笔记")
+func (s *Shell) buildTray(icon []byte) {
+	s.tray = s.app.SystemTray.New()
+	s.tray.SetIcon(icon)
+	s.tray.SetTooltip("原子笔记")
+	s.tray.OnClick(s.show)
+	s.refreshTray()
+}
+
+// refreshTray 按当前设置重建托盘菜单。
+func (s *Shell) refreshTray() {
+	s.mu.Lock()
+	light := s.set.LightAfterMinutes
+	s.mu.Unlock()
 	m := s.app.NewMenu()
 	m.Add("打开原子笔记").OnClick(func(*application.Context) { s.show() })
-	m.Add("立即同步").OnClick(func(*application.Context) { syncNow() })
+	m.Add("立即同步").OnClick(func(*application.Context) { s.onSync() })
+	m.Add("设置…").OnClick(func(*application.Context) { s.openSettings() })
 	m.AddSeparator()
 	m.Add("立即进入轻量模式").OnClick(func(*application.Context) { s.lightNow() })
 	sub := m.AddSubmenu("关闭窗口后进入轻量模式")
-	if !slices.ContainsFunc(lightChoices, func(c struct {
-		label   string
-		minutes int
-	}) bool {
-		return c.minutes == s.set.LightAfterMinutes
-	}) {
-		s.set.LightAfterMinutes = 5
-	}
 	for _, c := range lightChoices {
-		sub.AddRadio(c.label, c.minutes == s.set.LightAfterMinutes).OnClick(func(*application.Context) { s.setLightAfter(c.minutes) })
+		sub.AddRadio(c.label, c.minutes == light).OnClick(func(*application.Context) {
+			go func() {
+				v := s.GetSettings()
+				v.LightAfterMinutes = c.minutes
+				if _, err := s.SaveSettings(v); err != nil {
+					log.Println("保存设置:", err)
+				}
+			}()
+		})
 	}
 	m.AddSeparator()
 	m.Add("退出").OnClick(func(*application.Context) { go s.quit() })
-	tray.SetMenu(m)
-	tray.OnClick(s.show)
+	s.tray.SetMenu(m)
 }

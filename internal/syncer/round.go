@@ -333,7 +333,7 @@ func (e *Engine) pushStep(ctx context.Context, api vivo.API, n *store.Note, once
 	normal := n.Deleted == vivo.DeletedNormal
 	baseNormal := n.BaseDeleted == vivo.DeletedNormal
 	switch {
-	case n.IsNew() && !normal:
+	case n.IsNew() && !normal && n.Blank:
 		return false, dbErr(e.st.DropNew(n))
 	case !normal && !baseNormal:
 		ch, err := e.st.SplitTrashed(n.GUID)

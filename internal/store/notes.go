@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"vivonote/internal/vivo"
 )
@@ -55,7 +56,7 @@ type Query struct {
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// List 返回笔记列表（不含正文），置顶在前。
+// List 返回笔记列表（不含正文），置顶在前。带关键词时填上 Plain，供 Snippet 取命中处的文字。
 func (s *Store) List(q Query) ([]*Note, error) {
 	var where string
 	var args []any
@@ -71,7 +72,9 @@ func (s *Store) List(q Query) ([]*Note, error) {
 	default:
 		return nil, errors.New("未知的列表范围")
 	}
+	cols := lightCols
 	if t := strings.TrimSpace(q.Text); t != "" {
+		cols += ",plain"
 		p := "%" + likeEscaper.Replace(t) + "%"
 		where += ` AND (title LIKE ? ESCAPE '\' OR plain LIKE ? ESCAPE '\')`
 		args = append(args, p, p)
@@ -80,7 +83,7 @@ func (s *Store) List(q Query) ([]*Note, error) {
 	if q.ByCreate {
 		order = "create_time"
 	}
-	rows, err := s.db.Query("SELECT "+lightCols+" FROM notes WHERE "+where+" ORDER BY stick DESC,"+order+" DESC,guid", args...)
+	rows, err := s.db.Query("SELECT "+cols+" FROM notes WHERE "+where+" ORDER BY stick DESC,"+order+" DESC,guid", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -88,12 +91,52 @@ func (s *Store) List(q Query) ([]*Note, error) {
 	var out []*Note
 	for rows.Next() {
 		n := &Note{}
-		if err := rows.Scan(n.fields()...); err != nil {
+		dest := n.fields()
+		if cols != lightCols {
+			dest = append(dest, &n.Plain)
+		}
+		if err := rows.Scan(dest...); err != nil {
 			return nil, err
 		}
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+const (
+	snippetLen    = 60 // 摘录总字数
+	snippetBefore = 10 // 命中处之前保留的字数，列表一行很短，太多会把关键词挤出去
+	snippetSkip   = 40 // 命中在开头这么多字以内时，普通摘要里已经能看到
+)
+
+// Snippet 摘录 plain 中首个命中处前后的文字；没有命中或命中就在开头时返回空串。
+func Snippet(plain, query string) string {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return ""
+	}
+	at := strings.Index(asciiLower(plain), asciiLower(query))
+	if at < 0 {
+		return ""
+	}
+	r := []rune(plain)
+	hit, end := utf8.RuneCountInString(plain[:at]), utf8.RuneCountInString(plain[:at+len(query)])
+	if end <= snippetSkip {
+		return ""
+	}
+	from := max(0, hit-snippetBefore)
+	return strings.Join(strings.Fields(string(r[from:min(len(r), max(end, from+snippetLen))])), " ")
+}
+
+// asciiLower 只转换 ASCII 字母，与 SQLite 的 LIKE 一致，且不改变字节位置。
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // PendingCount 是有待上传改动的笔记数。
@@ -256,7 +299,7 @@ func (s *Store) Trash(guid string) error {
 		if err != nil {
 			return err
 		}
-		if n.IsNew() && !n.Sent {
+		if n.IsNew() && !n.Sent && n.Blank { // 有内容的照常进回收站，才能撤销
 			return dropNote(tx, guid)
 		}
 		if n.Deleted == vivo.DeletedNormal {

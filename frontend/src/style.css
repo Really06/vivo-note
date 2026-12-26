@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #eff1f4;
   --card: #fff;
   --editor-bg: #fff;
@@ -72,43 +72,42 @@
   --vn-divider: #dcdfe4;
   --vn-border: #dcdcdc;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #151618;
-    --card: #1c1d1f;
-    --editor-bg: #222325;
-    --pop: #2b2d30;
-    --text: #e8e8e8;
-    --text-2: #a0a4aa;
-    --placeholder: #6f7379;
-    --line: #2c2e32;
-    --hover: #ffffff0d;
-    --active: #ffffff1a;
-    --select: #333438;
-    --place-active: #333022;
-    --chip: #ffffff14;
-    --chip-text: #c7c9ce;
-    --skin-yellow: #3a3520;
-    --skin-blue: #233342;
-    --accent: #eabf0a;
-    --accent-hover: #f7cf2a;
-    --accent-soft: #f7c80030;
-    --focus: #f7c800;
-    --danger: #ff7a82;
-    --danger-soft: #e44c5533;
-    --shadow: 0 6px 24px #00000080, 0 0 0 1px #ffffff14;
-    --toast-bg: #45484c;
-    --scrim: #00000066;
-    --vc-red: #f07c72;
-    --vc-gray: #ffffffcc;
-    --vc-lightgray: #ffffff4d;
-    --vc-darkblue: #bac2f0;
-    --vm-black: #ffffff33;
-    --vn-link: #7db4f0;
-    --vn-todo-tick: #2b2300;
-    --vn-divider: #3a3d42;
-    --vn-border: #43474c;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #151618;
+  --card: #1c1d1f;
+  --editor-bg: #222325;
+  --pop: #2b2d30;
+  --text: #e8e8e8;
+  --text-2: #a0a4aa;
+  --placeholder: #6f7379;
+  --line: #2c2e32;
+  --hover: #ffffff0d;
+  --active: #ffffff1a;
+  --select: #333438;
+  --place-active: #333022;
+  --chip: #ffffff14;
+  --chip-text: #c7c9ce;
+  --skin-yellow: #3a3520;
+  --skin-blue: #233342;
+  --accent: #eabf0a;
+  --accent-hover: #f7cf2a;
+  --accent-soft: #f7c80030;
+  --focus: #f7c800;
+  --danger: #ff7a82;
+  --danger-soft: #e44c5533;
+  --shadow: 0 6px 24px #00000080, 0 0 0 1px #ffffff14;
+  --toast-bg: #45484c;
+  --scrim: #00000066;
+  --vc-red: #f07c72;
+  --vc-gray: #ffffffcc;
+  --vc-lightgray: #ffffff4d;
+  --vc-darkblue: #bac2f0;
+  --vm-black: #ffffff33;
+  --vn-link: #7db4f0;
+  --vn-todo-tick: #2b2300;
+  --vn-divider: #3a3d42;
+  --vn-border: #43474c;
 }
 
 * { box-sizing: border-box; }
@@ -129,7 +128,7 @@ button:disabled { cursor: default; opacity: .35; }
 
 #app { height: 100%; display: flex; flex-direction: column; }
 .shell { flex: 1; min-height: 0; display: flex; padding: 10px; position: relative; }
-.card { flex: 1; min-width: 0; display: flex; background: var(--card); border-radius: 16px; overflow: hidden; }
+.card { flex: 1; min-width: 0; display: flex; background: var(--card); border-radius: 16px; overflow: hidden; position: relative; }
 
 .icon-btn { width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0; border-radius: 8px; flex: none; position: relative; }
 .icon-btn:hover:enabled, .drop-btn:hover:enabled { background: var(--hover); }
@@ -223,7 +222,7 @@ button:disabled { cursor: default; opacity: .35; }
 /* 编辑区 */
 .editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: linear-gradient(var(--skin, transparent), var(--skin, transparent)) var(--editor-bg); }
 /* 深色模式下大面积底色发闷，编辑区只留很淡的一层 */
-@media (prefers-color-scheme: dark) { .editor-pane { --tint: color-mix(in srgb, var(--skin, transparent) 30%, transparent); background: linear-gradient(var(--tint), var(--tint)) var(--editor-bg); } }
+:root[data-theme="dark"] .editor-pane { --tint: color-mix(in srgb, var(--skin, transparent) 30%, transparent); background: linear-gradient(var(--tint), var(--tint)) var(--editor-bg); }
 .topbar { display: flex; align-items: center; gap: 12px; height: 48px; flex: none; padding: 0 14px 0 12px; border-bottom: 1px solid var(--line); }
 .toolbar { flex: 1; min-width: 0; display: flex; align-items: center; position: relative; }
 .toolbar > *, .more-panel > * { flex: none; margin-right: 2px; }

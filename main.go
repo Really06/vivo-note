@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"vivonote/internal/creds"
 	"vivonote/internal/service"
@@ -25,6 +27,9 @@ var assets embed.FS
 
 //go:embed winres/icon.ico
 var trayIcon []byte
+
+//go:embed winres/icon.png
+var appIcon []byte
 
 func main() {
 	dataDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "VivoNote")
@@ -40,7 +45,7 @@ func main() {
 	}
 	eng := syncer.New(st)
 	login := &loginFlow{}
-	shell := newShell(filepath.Join(dataDir, "settings.json"), eng.SetWindowOpen)
+	shell := newShell(dataDir, eng.SetWindowOpen)
 	svc := service.New(st, eng, service.Hooks{
 		OnLogin: login.Open,
 		OnLogout: func() {
@@ -50,6 +55,7 @@ func main() {
 		},
 		Emit: func(name string, data any) { login.app.Event.Emit(name, data) },
 	})
+	shell.st, shell.svc, shell.onSync = st, svc, eng.SyncNow
 	connect := func(c creds.Creds) error {
 		if err := st.BindAccount(c.OpenID); err != nil {
 			return err
@@ -60,6 +66,7 @@ func main() {
 
 	app := application.New(application.Options{
 		Name: "VivoNote",
+		Icon: appIcon,
 		Services: []application.Service{
 			application.NewService(svc),
 			application.NewService(shell),
@@ -98,7 +105,9 @@ func main() {
 		}
 		shell.show()
 	}
-	if c, err := creds.Load(credPath); err == nil {
+	c, err := creds.Load(credPath)
+	loggedIn := err == nil
+	if loggedIn {
 		if err := connect(c); err != nil {
 			log.Println("无法使用已保存的登录:", err)
 		}
@@ -106,11 +115,15 @@ func main() {
 		log.Println("读取凭证失败，需要重新登录:", err)
 	}
 	eng.Start(context.Background())
-	shell.buildTray(trayIcon, eng.SyncNow)
-	if err := app.GlobalShortcut.Register(hotkey, shell.show); err != nil {
-		log.Println("注册快捷键失败:", err)
+	shell.buildTray(trayIcon)
+	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { shell.syncTitleBar() })
+	if err := shell.changeHotkey("", shell.set.Hotkey); err != nil {
+		log.Println(err)
 	}
-	shell.show()
+	// 开机自启时留在托盘；没登录过则仍显示窗口。启动完成后才有屏幕信息，窗口大小要据此确定。
+	if !(slices.Contains(os.Args[1:], hiddenArg) && loggedIn) {
+		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { shell.show() })
+	}
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

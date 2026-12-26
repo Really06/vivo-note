@@ -1,14 +1,21 @@
 // 入口：把列表、笔记本栏、编辑区和自动保存接到一起。
+import { setTheme } from './theme';
 import { api, on, UNFILED, type Notebook, type NotebookList, type NoteItem, type Sort, type State } from './api';
 import { Banner } from './ui/banner';
+import { batchText, runBatch } from './ui/batch';
 import { openDialog } from './ui/dialog';
-import { h, icon, iconButton } from './ui/dom';
+import { h, icon, iconButton, type IconName } from './ui/dom';
 import { EditorPane } from './ui/editorPane';
+import './ui/extras.css';
 import { openMenu, type MenuItem } from './ui/menu';
+import { enableNoteDrag } from './ui/noteDrag';
 import { NoteList } from './ui/noteList';
 import { NoteSession, Saver } from './ui/session';
 import { flattenBooks, Sidebar, type Place } from './ui/sidebar';
+import { SettingsPage } from './ui/settings';
+import { Columns } from './ui/split';
 import { attempt, toast } from './ui/toast';
+import { viewerOpen } from './ui/viewer';
 
 // —— 界面状态 ——
 let place: Place = { scope: 'all' };
@@ -18,7 +25,7 @@ let state: State | null = null;
 let books: NotebookList = { all: 0, unfiled: 0, trash: 0, books: [] };
 
 // —— 组件 ——
-const search = h('input', { attrs: { type: 'search', placeholder: '搜索', 'aria-label': '搜索笔记', title: '搜索 (Ctrl+F)' } });
+const search = h('input', { attrs: { type: 'search', placeholder: '搜索', 'aria-label': '搜索笔记', title: '搜索 (Ctrl+Shift+F)' } });
 const pane = new EditorPane(h('label', { class: 'search' }, icon('search'), search), {
   changed: () => session.touch(),
   restore: (guid) => void restore(guid),
@@ -48,10 +55,12 @@ const session: NoteSession = new NoteSession(saver, pane, api.getNote);
 const list = new NoteList({
   open: (guid) => void open(guid),
   menu: noteMenu,
-  remove: (item) => void trash(item),
+  multi: showMulti,
+  remove: (items) => void trash(items),
   edit: () => pane.focusBody(),
 });
-const sidebar = new Sidebar({ pick, addBook: () => newBook(), bookMenu, sync: () => void attempt('同步', api.syncNow), account: accountMenu });
+const sidebar = new Sidebar({ pick, addBook: () => newBook(), bookMenu, sync: () => void attempt('同步', api.syncNow), account: accountMenu, settings: () => void settings.open() });
+const settings: SettingsPage = new SettingsPage({ login: () => void login(), logout: () => void attempt('退出登录', api.logout), closed: () => list.el.focus({ preventScroll: true }) });
 const banner = new Banner({ login: () => void login(), retry: () => saver.retry() });
 
 const placeName = h('h1', { class: 'place-title' });
@@ -62,39 +71,43 @@ const sortBtn = iconButton('sort', '排序', () => openMenu(sortBtn, ([['update'
 sortBtn.setAttribute('aria-haspopup', 'menu');
 const scrim = h('div', { class: 'scrim', on: { click: () => setSidebar(false) } });
 
-const shell = h('div', { class: 'shell' },
-  sidebar.el, scrim,
+const columns = new Columns(() => shell, () => sidebarOpen && !narrow.matches);
+
+const shell: HTMLElement = h('div', { class: 'shell' },
+  sidebar.el, columns.sideHandle, scrim,
   h('div', { class: 'card' },
     h('section', { class: 'list-pane', attrs: { 'aria-label': '笔记' } },
       h('header', { class: 'list-head' }, toggleBtn, placeName, sortBtn, iconButton('plus', '新建笔记 (Ctrl+N)', () => void create())),
       list.el),
-    pane.el));
+    columns.listHandle, pane.el,
+    settings.el));
 document.getElementById('app')!.append(banner.el, shell);
 
 // —— 笔记本栏开关：窄窗口时浮在列表上方，选完自动收起 ——
 const narrow = matchMedia('(max-width: 999px)');
 let sidebarOpen = false;
 function setSidebar(open: boolean): void {
-  sidebarOpen = open;
   if (!narrow.matches) localStorage.setItem('sidebar', open ? '1' : '0');
-  shell.classList.toggle('sidebar-open', open);
-  toggleBtn.setAttribute('aria-expanded', String(open));
+  showSidebar(open);
 }
-const fitSidebar = () => {
-  const open = !narrow.matches && localStorage.getItem('sidebar') !== '0';
+function showSidebar(open: boolean): void {
   sidebarOpen = open;
   shell.classList.toggle('sidebar-open', open);
   toggleBtn.setAttribute('aria-expanded', String(open));
-};
+  columns.layout();
+}
+const fitSidebar = () => showSidebar(!narrow.matches && localStorage.getItem('sidebar') !== '0');
 narrow.addEventListener('change', fitSidebar);
 fitSidebar();
 
 // —— 列表刷新 ——
 let refreshSeq = 0;
+let batching = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** 合并短时间内的多次刷新；首次同步时事件很密。 */
 function refreshSoon(): void {
+  if (batching) return; // 批量操作结束后统一刷新
   refreshTimer ??= setTimeout(() => void refresh(), 150);
 }
 
@@ -107,7 +120,7 @@ async function refresh(): Promise<void> {
     if (seq !== refreshSeq) return;
     books = nb;
     if (place.scope === 'book' && !nb.books.some((b) => b.guid === place.notebookGuid)) { pick({ scope: 'all' }); return; }
-    list.setItems(items, sort, emptyText());
+    list.setItems(items, sort, emptyText(), query);
     renderPlace();
   });
 }
@@ -127,7 +140,9 @@ function renderPlace(): void {
 }
 
 function pick(p: Place): void {
+  settings.close();
   place = p;
+  if (list.multi) { list.select(null); pane.clear(); }
   if (narrow.matches) setSidebar(false);
   renderPlace();
   list.scrollToTop();
@@ -136,13 +151,17 @@ function pick(p: Place): void {
 
 // —— 笔记操作 ——
 async function open(guid: string): Promise<void> {
-  if (guid === session.guid && !opening) return;
+  if (guid === session.guid && !opening) {
+    if (query) pane.showSearch(query);
+    return;
+  }
   opening = guid;
   list.select(guid, true);
   const ok = await attempt('打开笔记', () => session.open(guid));
   if (opening !== guid) return;
   opening = null;
   if (!ok) list.select(session.guid);
+  else if (query) pane.showSearch(query);
 }
 let opening: string | null = null;
 
@@ -157,13 +176,14 @@ async function create(): Promise<void> {
   });
 }
 
-async function trash(item: NoteItem): Promise<void> {
-  if (item.trashed) return;
-  const { guid } = item;
+async function trash(items: NoteItem[]): Promise<void> {
+  if (items.length > 1) return trashMany(items);
+  if (!items.length || items[0].trashed) return;
+  const { guid } = items[0];
   if (guid === session.guid) session.capture();
   if (!await saver.flush(guid)) { toast('这条笔记还没有保存成功，暂不能删除'); return; }
   const isOpen = guid === session.guid;
-  const next = list.neighbour(guid);
+  const next = list.neighbour([guid]);
   if (!await attempt('删除', () => api.trashNote(guid))) return;
   if (isOpen && guid === session.guid) {
     if (next) await open(next);
@@ -181,28 +201,91 @@ async function restore(guid: string, reopen = false): Promise<void> {
   if (!reopen) toast('笔记已恢复');
 }
 
-async function change(what: string, fn: () => Promise<void>): Promise<void> {
-  if (await attempt(what, fn)) refreshSoon();
+// —— 多条笔记的操作：逐条调用，完成后统一刷新并说明结果 ——
+
+/** 执行并提示结果。okText 为空串时成功不提示。 */
+async function batch(what: string, items: NoteItem[], fn: (n: NoteItem) => Promise<unknown>, okText?: string, undo?: (done: NoteItem[]) => void): Promise<void> {
+  if (batching) { toast('上一个操作还没有完成，请稍候'); return; }
+  batching = true;
+  const r = await runBatch(items, fn);
+  batching = false;
+  await refresh();
+  const text = batchText(what, r, okText);
+  if (text) toast(text, undo && r.done.length ? { label: '撤销', run: () => undo(r.done) } : undefined);
 }
 
-function noteMenu(item: NoteItem, at: { x: number; y: number }): void {
-  const items: MenuItem[] = item.trashed
-    ? [{ label: '恢复', icon: 'restore', run: () => void restore(item.guid) }]
+async function trashMany(items: NoteItem[]): Promise<void> {
+  const next = list.neighbour(items.map((n) => n.guid));
+  await batch('删除', items.filter((n) => !n.trashed), async (n) => {
+    if (!await saver.flush(n.guid)) throw new Error('内容还没有保存成功');
+    await api.trashNote(n.guid);
+  }, undefined, (done) => void restoreMany(done));
+  if (next && !session.guid && !opening && !list.multi) await open(next);
+}
+
+const restoreMany = (items: NoteItem[]) => batch('恢复', items, (n) => api.restoreNote(n.guid));
+
+const setPin = (items: NoteItem[], on: boolean) =>
+  batch(on ? '置顶' : '取消置顶', items.filter((n) => n.stickTop !== on), (n) => api.setStickTop(n.guid, on), items.length > 1 ? undefined : '');
+
+function move(items: NoteItem[], book: string): void {
+  const rest = items.filter((n) => n.notebookGuid !== book);
+  if (!rest.length) return;
+  const name = book === UNFILED ? '未分类' : books.books.find((b) => b.guid === book)?.name || '未命名笔记本';
+  void batch('移动', rest, (n) => api.moveNote(n.guid, book), `已移动${rest.length > 1 ? ` ${rest.length} 条笔记` : ''}到「${name}」`);
+}
+
+/** 多选时编辑区改为显示数量和操作按钮。正在编辑的笔记先交给保存队列再收起。 */
+function showMulti(items: NoteItem[]): void {
+  opening = null;
+  session.close();
+  if (!items.length) return;
+  const button = (label: string, ic: IconName, run: (at: HTMLElement) => void, cls = '') => {
+    const b = h('button', { class: `multi-btn ${cls}`, attrs: { type: 'button' }, on: { click: () => run(b) } }, icon(ic), label);
+    return b;
+  };
+  const allPinned = items.every((n) => n.stickTop);
+  const focused = document.activeElement?.closest('.multi') ? document.activeElement.textContent : null;
+  const buttons = items[0].trashed
+    ? [button('恢复', 'restore', () => void restoreMany(list.pickedItems))]
     : [
-      { label: item.stickTop ? '取消置顶' : '置顶', icon: 'pin', run: () => void change('置顶', () => api.setStickTop(item.guid, !item.stickTop)) },
-      { label: '移动到笔记本…', icon: 'move', run: () => moveMenu(item, at) },
-      { label: '删除', icon: 'trash', danger: true, run: () => void trash(item) },
+      button('移动到笔记本…', 'move', (at) => moveMenu(list.pickedItems, at)),
+      button(allPinned ? '取消置顶' : '置顶', 'pin', () => void setPin(list.pickedItems, !allPinned)),
+      button('删除', 'trash', () => void trash(list.pickedItems), 'danger'),
     ];
-  openMenu(at, items, { label: '笔记操作' });
+  buttons.push(button('取消选择', 'close', () => { list.cancelMulti(); list.el.focus(); }));
+  pane.showMulti(h('p', { attrs: { role: 'status' } }, `已选中 ${items.length} 条笔记`), h('div', { class: 'multi-actions' }, ...buttons));
+  if (focused) (buttons.find((b) => b.textContent === focused) ?? buttons[0]).focus(); // 刷新后保住键盘焦点
 }
 
-function moveMenu(item: NoteItem, at: { x: number; y: number }): void {
+function noteMenu(items: NoteItem[], at: { x: number; y: number }): void {
+  const n = items.length > 1 ? ` ${items.length} 条笔记` : '';
+  const allPinned = items.every((i) => i.stickTop);
+  openMenu(at, items[0].trashed
+    ? [{ label: `恢复${n}`, icon: 'restore', run: () => void (n ? restoreMany(items) : restore(items[0].guid)) }]
+    : [
+      { label: allPinned ? '取消置顶' : '置顶', icon: 'pin', run: () => void setPin(items, !allPinned) },
+      { label: '移动到笔记本…', icon: 'move', run: () => moveMenu(items, at) },
+      { label: `删除${n}`, icon: 'trash', danger: true, run: () => void trash(items) },
+    ], { label: '笔记操作' });
+}
+
+function moveMenu(items: NoteItem[], at: HTMLElement | { x: number; y: number }): void {
   const to = (label: string, guid: string, indent = 0): MenuItem => ({
-    label, indent, checked: item.notebookGuid === guid,
-    run: () => { if (item.notebookGuid !== guid) void change('移动', () => api.moveNote(item.guid, guid)); },
+    label, indent, checked: items.every((n) => n.notebookGuid === guid), run: () => move(items, guid),
   });
   openMenu(at, [to('未分类', UNFILED), ...flattenBooks(books.books).map(({ book, depth }) => to(book.name || '未命名笔记本', book.guid, depth))], { label: '移动到笔记本' });
 }
+
+const bookOf = (target: string) => (target === 'unfiled' ? UNFILED : target);
+enableNoteDrag(list.el, sidebar.el, {
+  items: (row) => {
+    const item = list.itemOf(row);
+    return item && !item.trashed && sidebarOpen && !narrow.matches ? list.targets(item) : [];
+  },
+  accepts: (items, target) => target !== 'all' && (target === 'trash' || items.some((n) => n.notebookGuid !== bookOf(target))),
+  drop: (items, target) => { if (target === 'trash') void trash(items); else move(items, bookOf(target)); },
+});
 
 // —— 笔记本 ——
 const MAX_BOOK_DEPTH = 3;
@@ -269,6 +352,7 @@ function accountMenu(anchor: HTMLElement): void {
 function setState(s: State): void {
   state = s;
   sidebar.setState(s);
+  settings.setState(s);
   banner.setState(s);
 }
 
@@ -279,6 +363,7 @@ const applySearch = () => {
   const q = search.value.trim();
   if (q === query) return;
   query = q;
+  if (!q) pane.showSearch('');
   list.scrollToTop();
   void refresh();
 };
@@ -292,14 +377,21 @@ search.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+  if (!e.ctrlKey || e.altKey || e.metaKey || viewerOpen()) return;
   const key = e.key.toLowerCase();
-  if (key === 'n') { if (!e.repeat) void create(); }
-  else if (key === 'f') { search.focus(); search.select(); }
+  if (e.shiftKey && key !== 'f') return;
+  if (key === ',') void settings.open();
+  else if (settings.isOpen) return;
+  else if (key === 'n') { if (!e.repeat) void create(); }
+  else if (key === 'f' && e.shiftKey) { search.focus(); search.select(); }
+  else if (key === 'f') pane.openFind();
   else if (key === 's') { session.capture(); saver.retry(); }
   else return;
   e.preventDefault();
 }, true);
+
+// 设置页盖住列表时，列表的按键不生效
+list.el.addEventListener('keydown', (e) => { if (settings.isOpen) e.stopImmediatePropagation(); }, true);
 
 window.addEventListener('blur', () => session.capture());
 window.addEventListener('beforeunload', () => session.capture());
@@ -315,6 +407,7 @@ window.addEventListener('drop', (e) => {
   void pane.insertImages([...e.dataTransfer!.files]);
 }, true);
 
+on('open-settings', () => void settings.open());
 on('state', setState);
 on('notes-changed', ({ guids }) => {
   refreshSoon();
@@ -330,12 +423,14 @@ on('prepare-close', async () => {
   await api.uiReady({ guid: guid ?? '', scroll: pane.scrollTop });
 });
 
+void api.getSettings().then((s) => setTheme(s.theme), () => {}); // 以设置文件为准
 void attempt('读取状态', async () => {
   const s = await api.getState();
   if (!state) setState(s); // 期间已收到更新的事件则以事件为准
 });
 await refresh();
 const last = await api.getViewState().catch(() => null);
+if (last?.openSettings) void settings.open();
 if (last?.guid && !session.guid) {
   await open(last.guid);
   pane.scrollTop = last.scroll;

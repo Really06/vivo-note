@@ -250,3 +250,56 @@ func (s *Store) WriteBlob(blob string, thumb bool, data []byte) error {
 	}
 	return err
 }
+
+// Sizes 返回笔记库和附件缓存占用的字节数。
+func (s *Store) Sizes() (db, cache int64) {
+	for _, suffix := range []string{"", "-wal"} {
+		if fi, err := os.Stat(filepath.Join(filepath.Dir(s.resDir), "notes.db"+suffix)); err == nil {
+			db += fi.Size()
+		}
+	}
+	entries, _ := os.ReadDir(s.resDir)
+	for _, e := range entries {
+		if fi, err := e.Info(); err == nil {
+			cache += fi.Size()
+		}
+	}
+	return
+}
+
+// ClearCache 删除可以重新下载的附件缓存，返回释放的字节数。还没上传到云端的文件保留。
+func (s *Store) ClearCache() (freed int64, err error) {
+	keep := map[string]bool{}
+	blobs, err := queryStrings(s.db, "SELECT blob FROM resources WHERE res_key=''")
+	if err != nil {
+		return 0, err
+	}
+	for _, b := range blobs {
+		keep[filepath.Base(b)] = true
+	}
+	known := map[string]bool{}
+	if blobs, err = queryStrings(s.db, "SELECT blob FROM resources WHERE res_key<>''"); err != nil {
+		return 0, err
+	}
+	for _, b := range blobs {
+		known[filepath.Base(b)] = true
+	}
+	entries, err := os.ReadDir(s.resDir)
+	if err != nil {
+		return 0, err
+	}
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), "_thumb")
+		if keep[name] || !known[name] { // 库中没有记录的可能是正在写入的新图片，不动
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if os.Remove(filepath.Join(s.resDir, e.Name())) == nil {
+			freed += fi.Size()
+		}
+	}
+	return freed, nil
+}

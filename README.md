@@ -2,7 +2,7 @@
 
 vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wails v3（Go + 系统 WebView2），本地缓存、离线可编辑、自动同步。
 
-- 运行：`build/VivoNote.exe`。`Ctrl+Alt+N` 或托盘图标打开窗口；关闭窗口后进入轻量模式，时间在托盘菜单里设置。
+- 运行：`build/VivoNote.exe`。`Ctrl+Alt+N`（可改）或托盘图标打开窗口；关闭窗口后进入轻量模式。设置：左下角齿轮或 `Ctrl+,`。
 - 构建：`sh build.sh`（需要 Go、Node；首次先在 `frontend/` 执行 `npm ci`）。改了图标或版本信息：`go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64`。
 - 测试：`go test ./...`，`cd frontend && npm test`。
 - 数据目录：`%LOCALAPPDATA%\VivoNote`（凭证经 DPAPI 加密；`notes.db` 是本地笔记库，未加密）。
@@ -11,6 +11,7 @@ vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wa
 
 - `docs/PLAN.md`：方案、规则、进度
 - `docs/ARCHITECTURE.md`：模块、接口约定、同步规则
+- `docs/MCP.md`：外部 MCP 能力方案（待确认）
 - `docs/API.md`：vivo 接口、加密、正文格式、附件流程
 
 ## 联调工具（本机）

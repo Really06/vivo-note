@@ -492,13 +492,33 @@ func TestCreate(t *testing.T) {
 	v.sync()
 	v.remote(n.GUID, "", "<p>有内容</p>")
 	v.settled()
-	// 新建后删除：不上传
+	// 空白新笔记删除：直接消失，不上传
+	e, _ := v.st.Create("")
+	v.check(v.st.Trash(e.GUID))
+	if _, err := v.st.Note(e.GUID); err != store.ErrNotFound {
+		t.Error("空白新笔记应直接删除", err)
+	}
+	// 有内容的新笔记删除：上传后进回收站，之后可恢复
 	m, _ := v.st.Create("")
 	v.save(m.GUID, p("x"), nil)
 	v.check(v.st.Trash(m.GUID))
 	v.sync()
-	if _, _, ok := v.srv.Get(m.GUID); ok {
-		t.Error("已删除的新笔记不应上传")
+	if r, _, ok := v.srv.Get(m.GUID); !ok || r.Deleted != 0 || r.Title != "x" {
+		t.Errorf("应在云端回收站 %+v %v", r, ok)
+	}
+	v.check(v.st.Restore(m.GUID))
+	v.sync()
+	if r, _, _ := v.srv.Get(m.GUID); r.Deleted != 1 {
+		t.Errorf("应已恢复 %+v", r)
+	}
+	// 上传前就撤销删除
+	u, _ := v.st.Create("")
+	v.save(u.GUID, p("z"), nil)
+	v.check(v.st.Trash(u.GUID))
+	v.check(v.st.Restore(u.GUID))
+	v.sync()
+	if r, _, ok := v.srv.Get(u.GUID); !ok || r.Deleted != 1 {
+		t.Errorf("应正常上传 %+v %v", r, ok)
 	}
 	// 正在上传时删除：随后移入回收站
 	k, _ := v.st.Create("")

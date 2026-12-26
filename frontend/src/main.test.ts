@@ -8,7 +8,7 @@ const row = (guid: string) => rows().find((r) => r.dataset.guid === guid);
 const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text)!;
 const title = () => $<HTMLInputElement>('input.title');
 const ready = (fn: () => void) => vi.waitFor(fn, { timeout: 4000 });
-const mock = () => (window as unknown as { mock: { failSave(b: boolean): void; remoteEdit(g: string): void; state(s: object): void } }).mock;
+const mock = () => (window as unknown as { mock: { failSave(b: boolean): void; failOn(...g: string[]): void; remoteEdit(g: string): void; state(s: object): void } }).mock;
 const menu = (guid: string) => row(guid)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
 const setTitle = (v: string) => { title().value = v; title().dispatchEvent(new Event('input')); };
 
@@ -114,4 +114,191 @@ test('笔记本：新建、同名报错留在对话框、改名、删除后笔�
   expect($('.dialog').textContent).toContain('里面没有笔记');
   submit();
   await ready(() => expect(places()).not.toContain('乙'));
+});
+
+const list = () => $('.note-list');
+const press = (el: Element, key: string, more: KeyboardEventInit = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }));
+const click = (guid: string, more: MouseEventInit = {}) => row(guid)!.dispatchEvent(new MouseEvent('click', { bubbles: true, ...more }));
+const picked = () => rows().filter((r) => r.classList.contains('selected')).map((r) => r.dataset.guid);
+const toastText = () => document.querySelector('.toast')?.textContent ?? '';
+const place = (id: string) => $(`[data-id="${id}"]`);
+
+test('多选：切换前保存，Ctrl、Shift、全选与取消', async () => {
+  place('all').click();
+  await ready(() => expect(row('note-3')).toBeTruthy());
+  click('note-3');
+  await ready(() => expect(title().value).toBe('湖边'));
+  setTitle('湖边二');
+  click('note-1', { ctrlKey: true });
+  expect($('.multi').textContent).toContain('已选中 2 条笔记');
+  expect($('.multi').hidden).toBe(false);
+  expect($('.doc').hidden).toBe(true);
+  await ready(() => expect(row('note-3')!.textContent).toContain('湖边二'));
+  expect(picked().sort()).toEqual(['note-1', 'note-3']);
+
+  click('note-1', { ctrlKey: true }); // 只剩一条时回到单选并打开
+  await ready(() => { expect($('.doc').hidden).toBe(false); expect(title().value).toBe('湖边二'); });
+  expect(picked()).toEqual(['note-3']);
+
+  const order = rows().map((r) => r.dataset.guid!);
+  const i = order.indexOf('note-3');
+  click(order[i + 3], { shiftKey: true });
+  expect(picked()).toEqual(order.slice(i, i + 4));
+  press(list(), 'a', { ctrlKey: true });
+  expect(picked()).toHaveLength(order.length);
+  press(list(), 'Escape');
+  await ready(() => expect(picked()).toEqual([order[i + 3]]));
+  click('note-3');
+  await ready(() => expect(title().value).toBe('湖边二'));
+});
+
+test('批量删除：部分失败说明条数，可一次撤销', async () => {
+  mock().failOn('note-5');
+  click('note-3');
+  for (const g of ['note-5', 'note-7']) click(g, { ctrlKey: true });
+  press(list(), 'Delete');
+  await ready(() => expect(toastText()).toContain('成功 2 条，失败 1 条'));
+  expect([row('note-3'), row('note-7')]).toEqual([undefined, undefined]);
+  await ready(() => expect(picked()).toEqual(['note-5'])); // 失败的一条仍在
+  mock().failOn();
+  button('撤销').click();
+  await ready(() => { expect(row('note-3')).toBeTruthy(); expect(row('note-7')).toBeTruthy(); });
+  expect(toastText()).toContain('已恢复 2 条笔记');
+});
+
+test('批量右键作用于全部选中项；全部删除后打开相邻笔记', async () => {
+  click('note-3');
+  click('note-5', { ctrlKey: true });
+  menu('note-5');
+  button('置顶').click();
+  await ready(() => expect(row('note-3')!.querySelector('.note-pin') && row('note-5')!.querySelector('.note-pin')).toBeTruthy());
+  expect($('.multi').textContent).toContain('取消置顶');
+  menu('note-3');
+  button('删除 2 条笔记').click();
+  await ready(() => expect(toastText()).toContain('已删除 2 条笔记'));
+  await ready(() => { expect(picked()).toHaveLength(1); expect($('.doc').hidden).toBe(false); });
+  button('撤销').click();
+  await ready(() => expect(row('note-5')).toBeTruthy());
+});
+
+/** 按住某行拖到目标上松开。 */
+async function drag(guid: string, target: Element, hover?: () => void) {
+  const at = (type: string, x: number, buttons: number) => new PointerEvent(type, { bubbles: true, clientX: x, clientY: 0, button: type === 'pointermove' ? -1 : 0, buttons });
+  document.elementFromPoint = () => target;
+  row(guid)!.dispatchEvent(at('pointerdown', 0, 1));
+  window.dispatchEvent(at('pointermove', 50, 1));
+  hover?.();
+  window.dispatchEvent(at('pointerup', 50, 0));
+  await new Promise((r) => setTimeout(r)); // 松开后的 click 会被吃掉
+}
+
+test('拖到笔记本移动，拖到最近删除可撤销，原处不接受', async () => {
+  await drag('note-14', place('nb-work'), () => {
+    expect(place('nb-work').classList.contains('drop-target')).toBe(true);
+    expect($('.drag-ghost').textContent).toContain('尖括号');
+  });
+  expect(document.querySelector('.drag-ghost, .drop-target')).toBeNull();
+  await ready(() => expect(toastText()).toBe('已移动到「工作」'));
+  await drag('note-14', place('nb-work'), () => expect(document.querySelector('.drop-target')).toBeNull());
+  await drag('note-14', place('all'), () => expect(document.querySelector('.drop-target')).toBeNull());
+
+  click('note-14');
+  click('note-16', { ctrlKey: true });
+  await drag('note-16', place('unfiled'), () => expect($('.drag-ghost').textContent).toBe('2 条笔记'));
+  await ready(() => expect(toastText()).toBe('已移动到「未分类」')); // note-16 本来就在未分类
+  await drag('note-16', place('trash'));
+  await ready(() => expect(row('note-14') ?? row('note-16')).toBeUndefined());
+  button('撤销').click();
+  await ready(() => expect(row('note-14') && row('note-16')).toBeTruthy());
+});
+
+test('Esc 取消拖动', async () => {
+  const before = toastText();
+  await drag('note-14', place('nb-work'), () => press(document.body, 'Escape'));
+  await new Promise((r) => setTimeout(r, 80));
+  expect(toastText()).toBe(before);
+});
+
+test('搜索：摘要取命中处并高亮，打开后正文高亮且不抢焦点，不触发保存', async () => {
+  const box = $<HTMLInputElement>('.search input');
+  press(window as never, 'f', { ctrlKey: true, shiftKey: true });
+  expect(document.activeElement).toBe(box);
+  box.value = '第 77 站';
+  box.dispatchEvent(new Event('input'));
+  await ready(() => expect(rows()).toHaveLength(1));
+  expect($('.note-digest mark').textContent).toBe('第 77 站');
+  click('note-9');
+  await ready(() => expect($('.vn-find-cur').textContent).toBe('第 77 站'));
+  expect($('.find-bar').hidden).toBe(false);
+  expect($('.find-count').textContent).toBe('1/1');
+  expect(document.activeElement).toBe(box);
+  expect($('.save-state').textContent).toBe('');
+  box.value = '';
+  box.dispatchEvent(new Event('input'));
+  await ready(() => expect(rows().length).toBeGreaterThan(5));
+  expect([$('.find-bar').hidden, document.querySelector('.vn-find')]).toEqual([true, null]);
+});
+
+test('笔记内查找：Ctrl+F、上下切换、Esc 回到正文', async () => {
+  press(window as never, 'f', { ctrlKey: true });
+  const input = $<HTMLInputElement>('.find-bar input');
+  expect(document.activeElement).toBe(input);
+  input.value = '薄荷';
+  input.dispatchEvent(new Event('input'));
+  expect($('.find-count').textContent).toBe('1/120');
+  press(input, 'Enter');
+  expect($('.find-count').textContent).toBe('2/120');
+  press(input, 'Enter', { shiftKey: true });
+  press(input, 'Enter', { shiftKey: true });
+  expect($('.find-count').textContent).toBe('120/120');
+  press(input, 'Escape');
+  expect($('.find-bar').hidden).toBe(true);
+  expect($('.body').contains(document.activeElement)).toBe(true);
+  press(window as never, 'f', { ctrlKey: true });
+  click('note-14');
+  await ready(() => expect(title().value).toContain('尖括号'));
+  expect($('.find-bar').hidden).toBe(true);
+});
+
+test('双击图片打开查看层，期间全局快捷键不生效', async () => {
+  click('note-3');
+  await ready(() => expect(document.querySelector('.vn-image img')).not.toBeNull());
+  const n = rows().length;
+  $('.vn-image img').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  expect($('.viewer')).not.toBeNull();
+  press(document.body, 'n', { ctrlKey: true });
+  press(document.body, 'Escape');
+  expect(document.querySelector('.viewer')).toBeNull();
+  expect(rows()).toHaveLength(n);
+});
+
+test('回收站多选为恢复；设置打开时列表按键不生效', async () => {
+  place('trash').click();
+  await ready(() => expect(rows()).toHaveLength(1));
+  place('all').click();
+  await ready(() => expect(rows().length).toBeGreaterThan(5));
+  click('note-3');
+  click('note-5', { ctrlKey: true });
+  press(list(), 'Delete');
+  await ready(() => expect(row('note-5')).toBeUndefined());
+  place('trash').click();
+  await ready(() => expect(rows()).toHaveLength(3));
+  press(list(), 'a', { ctrlKey: true });
+  expect([...document.querySelectorAll('.multi-btn')].map((b) => b.textContent)).toEqual(['恢复', '取消选择']);
+  button('恢复').click();
+  await ready(() => expect(rows()).toHaveLength(0));
+  place('all').click();
+  await ready(() => expect(row('note-5')).toBeTruthy());
+  press(window as never, ',', { ctrlKey: true });
+  await ready(() => expect($('.settings').hidden).toBe(false));
+  press(list(), 'a', { ctrlKey: true });
+  expect(picked().length).toBeLessThan(2);
+});
+
+test('分栏：方向键调整并记住，双击恢复', () => {
+  const s = $('.split-list');
+  press(s, 'ArrowRight');
+  expect([s.getAttribute('aria-valuenow'), localStorage.getItem('width-list')]).toEqual(['290', '290']);
+  s.dispatchEvent(new MouseEvent('dblclick'));
+  expect($('.shell').style.getPropertyValue('--list-w')).toBe('280px');
 });

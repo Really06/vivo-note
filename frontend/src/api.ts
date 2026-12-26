@@ -12,6 +12,8 @@ export interface NoteItem {
   guid: string; title: string; digest: string; notebookGuid: string;
   createTime: number; updateTime: number; stickTop: boolean; bgColor: string;
   type: number; encrypted: boolean; trashed: boolean; pending: boolean; thumb: string;
+  /** 搜索命中正文时，命中处前后的文字；其它情况为空。 */
+  snippet: string;
 }
 export interface Resource { guid: string; name: string; mime: string; category: number }
 /** remoteRev：每当同步用远端版本替换本地标题或正文时加一，保存时带回以防覆盖。 */
@@ -22,12 +24,17 @@ export interface NoteQuery { scope: Scope; notebookGuid?: string; query?: string
 export interface Draft { guid: string; remoteRev: number; title?: string; content?: string }
 /** conflictGuid 非空表示编辑期间远端已更新，提交的内容另存成了这条新笔记。 */
 export interface SaveResult { note: NoteItem; conflictGuid: string }
-export interface ViewState { guid: string; scroll: number }
+export interface ViewState { guid: string; scroll: number; openSettings?: boolean }
+export interface Settings {
+  autostart: boolean; startHidden: boolean; lightAfterMinutes: number; hotkey: string;
+  theme: 'system' | 'light' | 'dark'; zoom: number; rememberWindow: boolean;
+}
+export interface AppInfo { version: string; dataDir: string; dbBytes: number; cacheBytes: number }
 
 /** 未分类笔记的 notebookGuid。 */
 export const UNFILED = '0';
 
-export interface EventMap { state: State; 'prepare-close': unknown; 'notes-changed': { guids: string[] } }
+export interface EventMap { state: State; 'prepare-close': unknown; 'open-settings': unknown; export: { done: number; total: number }; 'notes-changed': { guids: string[] } }
 
 /** 后端通道：真实环境为 Wails，普通浏览器开发时为 mock。 */
 export interface Backend {
@@ -75,6 +82,14 @@ export const api = {
   renameNotebook: (guid: string, name: string) => call<void>('RenameNotebook', guid, name),
   deleteNotebook: (guid: string) => call<void>('DeleteNotebook', guid),
   getViewState: () => call<ViewState>('Shell.GetViewState'),
+  getSettings: () => call<Settings>('Shell.GetSettings'),
+  saveSettings: (s: Settings) => call<Settings>('Shell.SaveSettings', s),
+  getAppInfo: () => call<AppInfo>('Shell.GetAppInfo'),
+  openDataDir: () => call<void>('Shell.OpenDataDir'),
+  createShortcut: () => call<void>('Shell.CreateShortcut'),
+  clearImageCache: () => call<number>('Shell.ClearImageCache'),
+  exportNotes: () => call<string>('Shell.ExportNotes'),
+  saveImage: (guid: string) => call<boolean>('Shell.SaveImage', guid),
   uiReady: (v: ViewState) => call<void>('Shell.UIReady', v),
   addImage: (noteGuid: string, name: string, mime: string, dataBase64: string) =>
     call<{ guid: string; name: string }>('AddImage', noteGuid, name, mime, dataBase64),

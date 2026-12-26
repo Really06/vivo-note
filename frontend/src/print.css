@@ -33,3 +33,7 @@ body { font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-se
 .paged > thead td { height: 20mm; }
 .paged > tfoot td { height: 18mm; }
 .paged > tbody > tr > td { padding: 0 19mm; }
+
+.vn-editor .vn-audio { max-width: none; padding: 6px 12px; }
+.vn-editor .vn-audio button, .vn-editor .vn-audio-bar, .vn-editor .vn-card-save { display: none; }
+.vn-editor .vn-audio-name::before { content: "录音 "; color: var(--vn-text-weak); font-weight: 400; }

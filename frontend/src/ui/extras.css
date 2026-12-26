@@ -112,3 +112,5 @@
 .table-grid span { height: 20px; border: 1px solid var(--line); border-radius: 3px; background: var(--editor-bg); }
 .table-grid span.on { border-color: var(--accent); background: var(--accent-soft); }
 .table-size { margin-top: 8px; text-align: center; color: var(--text-2); font-size: 12px; }
+
+.banner-later { padding: 0 6px; border-radius: 4px; color: var(--text-2); font-size: 12px; text-decoration: underline; }

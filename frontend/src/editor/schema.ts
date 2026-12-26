@@ -114,7 +114,9 @@ export const schema = new Schema({
   },
   // 顺序即保存时由外到内的嵌套顺序
   marks: {
-    wrap: { attrs: { tag: {}, extra: { default: null }, key: {} }, excludes: '', inclusive: false, toDOM: () => ['span', { class: 'vn-wrap' }, 0] },
+    wrap: { attrs: { tag: {}, extra: { default: null }, key: {} }, excludes: '', inclusive: false,
+      // 录音转文字的片段：带上时间点，供点击跳转
+      toDOM: m => ['span', m.attrs.tag === 'vnote-rt' ? { class: 'vn-wrap vn-rt', 'data-rt': m.attrs.extra?.attrs.rinfo } : { class: 'vn-wrap' }, 0] },
     link: {
       attrs: { href: { default: null }, extra: { default: null } }, inclusive: false,
       toDOM: m => ['a', { href: safeUrl(m.attrs.href), title: 'Ctrl+点击打开链接', rel: 'noreferrer' }, 0],

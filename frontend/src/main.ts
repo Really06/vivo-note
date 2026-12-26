@@ -1,7 +1,7 @@
 // 入口：把列表、笔记本栏、编辑区和自动保存接到一起。
 import './theme';
 import { comboOf, DEFAULT_KEYMAP, lookup, NATIVE_EDIT, refreshTips, shortcut, tip, type Keymap } from './keys';
-import { agent, api, on, UNFILED, type Notebook, type NotebookList, type NoteItem, type Sort, type State } from './api';
+import { agent, api, on, UNFILED, type Notebook, type NotebookList, type NoteItem, type Sort, type State, type TodoItem } from './api';
 import { watchConfirms } from './ui/agentConfirm';
 import { Banner } from './ui/banner';
 import { batchText, runBatch } from './ui/batch';
@@ -19,6 +19,7 @@ import { NoteSession, Saver } from './ui/session';
 import { flattenBooks, Sidebar, type Place } from './ui/sidebar';
 import { SettingsPage } from './ui/settings';
 import { Columns } from './ui/split';
+import { TodoView } from './ui/todoView';
 import { attempt, toast } from './ui/toast';
 import { viewerOpen } from './ui/viewer';
 
@@ -27,7 +28,8 @@ let place: Place = { scope: 'all' };
 let sort: Sort = localStorage.getItem('sort') === 'create' ? 'create' : 'update';
 let query = '';
 let state: State | null = null;
-let books: NotebookList = { all: 0, unfiled: 0, trash: 0, books: [] };
+let books: NotebookList = { all: 0, unfiled: 0, trash: 0, todos: 0, books: [] };
+let listed = new Set<string>(); // 列表中的笔记
 
 // —— 组件 ——
 const search = h('input', { attrs: { type: 'search', placeholder: '搜索', 'aria-label': '搜索笔记', title: '搜索' } });
@@ -66,9 +68,9 @@ const list = new NoteList({
   remove: (items) => void trash(items),
   edit: () => pane.focusBody(),
 });
-const sidebar = new Sidebar({ pick, addBook: () => newBook(), bookMenu, sync: () => void attempt('同步', api.syncNow), account: accountMenu, settings: () => void settings.open() });
-const settings: SettingsPage = new SettingsPage({ login: () => void login(), logout: () => void attempt('退出登录', api.logout), closed: () => list.el.focus({ preventScroll: true }), keymap: applyKeymap });
-const banner = new Banner({ login: () => void login(), retry: () => saver.retry() });
+const sidebar = new Sidebar({ pick, todos: openTodos, addBook: () => newBook(), bookMenu, sync: () => void attempt('同步', api.syncNow), account: accountMenu, settings: () => void settings.open() });
+const settings: SettingsPage = new SettingsPage({ login: () => void login(), relogin, logout: () => void attempt('退出登录', api.logout), closed: () => list.el.focus({ preventScroll: true }), keymap: applyKeymap });
+const banner = new Banner({ login: () => void login(), relogin, retry: () => saver.retry() });
 
 const placeName = h('h1', { class: 'place-title' });
 const toggleBtn = tip(iconButton('sidebar', '显示或隐藏笔记本栏', () => setSidebar(!sidebarOpen)), '显示或隐藏笔记本栏', 'sidebar');
@@ -76,19 +78,30 @@ const sortBtn = iconButton('sort', '排序', () => openMenu(sortBtn, ([['update'
   label, checked: sort === value, run: () => { sort = value; localStorage.setItem('sort', sort); list.scrollToTop(); void refresh(); },
 })), { label: '排序' }));
 sortBtn.setAttribute('aria-haspopup', 'menu');
+const todoToggle = tip(iconButton('sidebar', '显示或隐藏笔记本栏', () => setSidebar(!sidebarOpen)), '显示或隐藏笔记本栏', 'sidebar');
+const todos: TodoView = new TodoView({
+  // 笔记可能正开着：先存好编辑器里的内容；写入后编辑器随 notes-changed 重新载入
+  write: async (guid, fn) => {
+    if (session.guid === guid) session.capture();
+    if (!await saver.flush(guid)) throw new Error('这条笔记还有内容没保存成功');
+    await fn();
+  },
+  open: (guid, todo) => void openFromTodos(guid, todo),
+}, todoToggle);
 const scrim = h('div', { class: 'scrim', on: { click: () => setSidebar(false) } });
 
 const columns = new Columns(() => shell, () => sidebarOpen && !narrow.matches);
 
+const listPane = h('section', { class: 'list-pane', attrs: { 'aria-label': '笔记' } },
+  h('header', { class: 'list-head' }, toggleBtn, placeName, sortBtn, tip(iconButton('plus', '新建笔记', () => void create()), '新建笔记', 'new')),
+  h('label', { class: 'search' }, icon('search'), search),
+  list.el);
 const shell: HTMLElement = h('div', { class: 'shell' },
   sidebar.el, columns.sideHandle, scrim,
   h('div', { class: 'card' },
-    h('section', { class: 'list-pane', attrs: { 'aria-label': '笔记' } },
-      h('header', { class: 'list-head' }, toggleBtn, placeName, sortBtn, tip(iconButton('plus', '新建笔记', () => void create()), '新建笔记', 'new')),
-      h('label', { class: 'search' }, icon('search'), search),
-      list.el),
+    listPane,
     columns.listHandle, pane.el,
-    settings.el));
+    todos.el, settings.el));
 document.getElementById('app')!.append(banner.el, shell);
 
 // —— 笔记本栏开关：窄窗口时浮在列表上方，选完自动收起 ——
@@ -101,7 +114,7 @@ function setSidebar(open: boolean): void {
 function showSidebar(open: boolean): void {
   sidebarOpen = open;
   shell.classList.toggle('sidebar-open', open);
-  toggleBtn.setAttribute('aria-expanded', String(open));
+  for (const b of [toggleBtn, todoToggle]) b.setAttribute('aria-expanded', String(open));
   columns.layout();
 }
 const fitSidebar = () => showSidebar(!narrow.matches && localStorage.getItem('sidebar') !== '0');
@@ -128,8 +141,10 @@ async function refresh(): Promise<void> {
     if (seq !== refreshSeq) return;
     books = nb;
     if (place.scope === 'book' && !nb.books.some((b) => b.guid === place.notebookGuid)) { pick({ scope: 'all' }); return; }
+    listed = new Set(items.map((n) => n.guid));
     list.setItems(items, sort, emptyText(), query);
     renderPlace();
+    todos.reload();
   });
 }
 
@@ -144,17 +159,58 @@ function renderPlace(): void {
     : { all: '全部', unfiled: '未分类', trash: '最近删除' }[place.scope];
   placeName.textContent = placeName.title = name;
   search.placeholder = `搜索${name}`;
-  sidebar.render(books, place);
+  sidebar.render(books, todos.isOpen ? 'todos' : place);
+  todos.setBooks(books);
 }
 
 function pick(p: Place): void {
   settings.close();
+  closeTodos();
   place = p;
   if (list.multi) { list.select(null); pane.clear(); }
   if (narrow.matches) setSidebar(false);
   renderPlace();
   list.scrollToTop();
   void refresh();
+}
+
+// —— 待办视图 ——
+/** 视图盖住的部分不能用 Tab 进入，也不响应按键；不隐藏它们，滚动位置得以保留。 */
+function coverPanes(on: boolean): void {
+  for (const el of [listPane, columns.listHandle, pane.el]) el.toggleAttribute('inert', on);
+}
+
+function openTodos(): void {
+  settings.close();
+  if (focusMode) setFocusMode(false);
+  if (narrow.matches) setSidebar(false);
+  if (todos.isOpen) return;
+  session.capture();
+  coverPanes(true);
+  todos.show(saver.flushAll());
+  renderPlace();
+  if (!sidebar.el.contains(document.activeElement)) todos.focus();
+}
+
+function closeTodos(): void {
+  if (!todos.isOpen) return;
+  todos.hide();
+  coverPanes(false);
+  renderPlace();
+}
+
+async function openFromTodos(guid: string, todo?: TodoItem): Promise<void> {
+  await todos.idle();
+  closeTodos();
+  if (!listed.has(guid)) { // 当前列表里没有这条笔记
+    place = { scope: 'all' };
+    search.value = query = '';
+    await refresh();
+  }
+  await open(guid);
+  if (session.guid !== guid) return;
+  await session.refresh(); // 刚勾选过的话，编辑器里可能还是旧内容
+  if (todo && session.guid === guid) pane.revealTodo(todo);
 }
 
 // —— 笔记操作 ——
@@ -174,6 +230,7 @@ async function open(guid: string): Promise<void> {
 let opening: string | null = null;
 
 async function create(): Promise<void> {
+  closeTodos();
   await attempt('新建笔记', async () => {
     const note = await api.createNote(place.scope === 'book' ? place.notebookGuid! : UNFILED);
     if (query) { search.value = query = ''; }
@@ -294,7 +351,7 @@ enableNoteDrag(list.el, sidebar.el, {
     const item = list.itemOf(row);
     return item && !item.trashed && sidebarOpen && !narrow.matches ? list.targets(item) : [];
   },
-  accepts: (items, target) => target !== 'all' && (target === 'trash' || items.some((n) => n.notebookGuid !== bookOf(target))),
+  accepts: (items, target) => target !== 'all' && target !== 'todos' && (target === 'trash' || items.some((n) => n.notebookGuid !== bookOf(target))),
   drop: (items, target) => { if (target === 'trash') void trash(items); else move(items, bookOf(target)); },
 });
 
@@ -407,6 +464,16 @@ function descendants(guid: string): Notebook[] {
 
 // —— 账号 ——
 const login = () => attempt('打开登录窗口', api.login);
+function relogin(): void {
+  openDialog({
+    title: '重新登录 vivo 账号', ok: '继续',
+    text: '当前窗口会先保存并关闭，然后显示登录页；登录成功后自动回到这里。登录完成前，现有登录仍然有效。',
+  }, async () => {
+    session.capture();
+    if (!await saver.flushAll()) throw new Error('有内容还没保存成功，请稍后再试');
+    await api.relogin();
+  });
+}
 
 function accountMenu(anchor: HTMLElement): void {
   if (!state?.loggedIn || state.needLogin) {
@@ -459,8 +526,8 @@ function applyKeymap(m: Keymap): void {
 const APP_ACTIONS: Record<string, () => void> = {
   new: () => void create(),
   save: () => { session.capture(); saver.retry(); },
-  find: () => pane.openFind(),
-  search: () => { search.focus(); search.select(); },
+  find: () => (todos.isOpen ? todos.focusSearch() : pane.openFind()),
+  search: () => { closeTodos(); search.focus(); search.select(); },
   image: () => pane.pickImage(),
   table: () => pane.pickTable(pane.tableButton),
   replace: () => pane.openFind(true),
@@ -472,7 +539,10 @@ const APP_ACTIONS: Record<string, () => void> = {
   sidebar: () => setSidebar(!sidebarOpen),
   sync: () => void attempt('同步', api.syncNow),
   settings: () => void settings.open(),
+  todos: () => (todos.isOpen ? closeTodos() : openTodos()),
 };
+/** 作用于编辑区的动作，待办视图盖着时不执行。 */
+const PANE_ACTIONS = new Set(['image', 'table', 'replace', 'focus', 'outline']);
 
 window.addEventListener('keydown', (e) => {
   if (e.isComposing || e.keyCode === 229 || settings.isOpen || viewerOpen() || document.querySelector('dialog[open]')) return;
@@ -484,7 +554,7 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   e.stopPropagation();
   if (action?.cmd) pane.run(action.cmd);
-  else if (action && !e.repeat) APP_ACTIONS[action.id]();
+  else if (action && !e.repeat && !(todos.isOpen && PANE_ACTIONS.has(action.id))) APP_ACTIONS[action.id]();
 }, true);
 
 let wheel = 0;
@@ -521,6 +591,8 @@ on('agent-flush', async ({ id, guid }) => {
   await agent.flushDone(id);
 });
 on('open-settings', () => void settings.open());
+on('login-info', (i) => banner.setLogin(i));
+void api.getLogin().then((i) => banner.setLogin(i), () => {});
 on('state', setState);
 on('notes-changed', ({ guids }) => {
   refreshSoon();

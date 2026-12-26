@@ -14,6 +14,8 @@ import (
 type Creds struct {
 	Token  string `json:"token"`
 	OpenID string `json:"openId"`
+	// LoggedAt 是取得这个 token 的时间（毫秒），用来推算到期。
+	LoggedAt int64 `json:"loggedAt,omitempty"`
 }
 
 var entropy = []byte("vivonote-v1")

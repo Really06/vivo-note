@@ -133,3 +133,23 @@
 .vn-editor mark[data-mark="green"] { background: var(--vm-green, #b3f0c8); }
 .vn-editor mark[data-mark="black"] { background: var(--vm-black, #d0d0d0); }
 .painting .vn-editor { cursor: copy; }
+
+/* 录音 */
+.vn-editor .vn-audio { display: flex; align-items: center; gap: 12px; max-width: 460px; margin: 8px 0; padding: 10px 14px; border-radius: 12px; background: var(--vn-card, #f5f5f5); font-size: 13px; line-height: 1.4; user-select: none; white-space: normal; }
+.vn-editor .vn-audio button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.vn-editor .vn-audio-play { position: relative; width: 36px; height: 36px; flex: none; padding: 0; border-radius: 50%; background: var(--vn-accent, #f7c800) !important; }
+.vn-editor .vn-audio-play::before { content: ""; position: absolute; left: 14px; top: 11px; border-left: 11px solid #2b2300; border-block: 7px solid transparent; }
+.vn-editor .playing .vn-audio-play::before { left: 12px; width: 4px; height: 14px; border: solid #2b2300; border-width: 0 4px; }
+.vn-editor .vn-audio.loading .vn-audio-play { opacity: .5; }
+.vn-editor .vn-audio-main { flex: 1; min-width: 0; }
+.vn-editor .vn-audio-head { display: flex; align-items: center; gap: 10px; }
+.vn-editor .vn-audio-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.vn-editor .vn-audio-time, .vn-editor .vn-audio-speed, .vn-editor .vn-audio-save { flex: none; color: var(--vn-text-weak, #8a8a8a) !important; font-size: 12px !important; font-variant-numeric: tabular-nums; }
+.vn-editor .vn-audio-speed, .vn-editor .vn-audio-save, .vn-editor .vn-card-save { padding: 2px 6px !important; border-radius: 6px; }
+.vn-editor .vn-audio-speed:hover, .vn-editor .vn-audio-save:hover, .vn-editor .vn-card-save:hover { background: var(--vn-todo-hover, #f7c80026) !important; }
+.vn-editor .vn-audio-bar { display: block; width: 100%; height: 16px; margin: 4px 0 0; appearance: none; background: none; cursor: pointer; }
+.vn-editor .vn-audio-bar::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--vn-accent, #f7c800) var(--at, 0%), var(--vn-border, #dcdcdc) var(--at, 0%)); }
+.vn-editor .vn-audio-bar::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: var(--vn-accent, #f7c800); }
+.vn-editor .vn-card-save { margin-left: auto; border: 0; background: none; color: var(--vn-text-weak, #8a8a8a); font: inherit; font-size: 12px; cursor: pointer; }
+.vn-editor .vn-rt { cursor: pointer; }
+.vn-editor .vn-rt:hover { background: var(--vn-todo-hover, #f7c80026); border-radius: 4px; }

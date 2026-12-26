@@ -93,6 +93,7 @@ export class EditorPane implements SessionView {
       onOpenLink: (url) => { if (!openLink(url)) toast('不支持打开此链接'); },
       onFind: (s) => this.find.setState(s),
       onLimit: (m) => toast(m),
+      onSaveRes: (guid) => void attempt('另存', async () => { if (await api.saveImage(guid)) toast('已保存'); }),
       newTable: async () => (await api.addTable(this.guid!)).name,
     });
 
@@ -232,6 +233,8 @@ export class EditorPane implements SessionView {
   setGuid(guid: string): void { this.guid = guid; }
   get scrollTop(): number { return Math.round(this.scroll.scrollTop); }
   set scrollTop(v: number) { this.scroll.scrollTop = v; }
+  /** 滚到某个待办并短暂高亮。 */
+  revealTodo(t: { index: number; text: string }): void { this.editor.revealTodo(t.index, t.text); }
   setSaveState(text: string): void { this.saveState.textContent = text; }
   focusTitle(): void { this.title.focus(); }
   focusBody(): void { if (this.editable) this.editor.focus(); }

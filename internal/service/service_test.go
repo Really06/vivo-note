@@ -62,7 +62,7 @@ func setup(t *testing.T, srv *fakevivo.Server) (*Service, func(what string, ok f
 }
 
 func TestExportedMethods(t *testing.T) {
-	want := "AddImage AddTable CreateNote CreateNotebook DeleteNotebook GetHistory GetNote GetState ListHistory ListNotebooks ListNotes Login Logout MoveNote RenameNotebook RestoreNote SaveNote SetBgColor SetStickTop SyncNow TrashNote"
+	want := "AddImage AddTable AddTodo CreateNote CreateNotebook DeleteNotebook GetHistory GetNote GetState ListHistory ListNotebooks ListNotes ListTodos Login Logout MoveNote RenameNotebook RestoreNote SaveNote SetBgColor SetStickTop SetTodoDone SyncNow TrashNote"
 	var got []string
 	ty := reflect.TypeFor[*Service]()
 	for i := range ty.NumMethod() {

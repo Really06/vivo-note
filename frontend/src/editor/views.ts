@@ -5,9 +5,11 @@ import type { EditorView, NodeView } from 'prosemirror-view';
 import type { EditorOptions } from './index';
 import { toBody } from './html';
 import { parseBlocks } from './parse';
+import { Player, playSegment } from './audio';
 import { imageGuid, safeUrl, schema } from './schema';
 
 type ResUrl = EditorOptions['resUrl'];
+type ViewHost = Pick<EditorOptions, 'resUrl' | 'onSaveRes'> & { onError?(message: string): void };
 
 function imageDOM(guid: string, filename: string | null, resUrl: ResUrl): HTMLElement {
   const box = document.createElement('div');
@@ -55,20 +57,37 @@ function tableDOM(el: Element, resUrl: ResUrl): HTMLElement {
   return box;
 }
 
-function rawView(node: Node, resUrl: ResUrl): NodeView {
+function rawView(node: Node, host: ViewHost): NodeView {
   const el = toBody(node.attrs.html).firstElementChild;
+  const filename = el?.getAttribute('filename') ?? '';
+  if (el && /^vnote-audio2?$/.test(el.localName) && filename) {
+    const p = new Player(el, filename, host);
+    p.dom.contentEditable = 'false';
+    return { dom: p.dom, ignoreMutation: () => true, stopEvent: () => true, destroy: () => p.destroy() };
+  }
   let dom: HTMLElement;
-  if (el?.localName === 'vnote-table') dom = tableDOM(el, resUrl);
-  else if (el?.localName === 'vnote-image') dom = imageDOM(imageGuid({ guid: el.getAttribute('guid'), filename: el.getAttribute('filename') }), el.getAttribute('filename'), resUrl);
-  else dom = DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node)).dom as HTMLElement;
+  if (el?.localName === 'vnote-table') dom = tableDOM(el, host.resUrl);
+  else if (el?.localName === 'vnote-image') dom = imageDOM(imageGuid({ guid: el.getAttribute('guid'), filename }), filename, host.resUrl);
+  else {
+    dom = DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node)).dom as HTMLElement;
+    const guid = imageGuid({ guid: el?.getAttribute('guid'), filename });
+    if (guid && host.onSaveRes && dom.classList.contains('vn-card')) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'vn-card-save';
+      b.textContent = '另存';
+      b.addEventListener('click', () => host.onSaveRes!(guid));
+      dom.append(b);
+    }
+  }
   dom.contentEditable = 'false';
-  return { dom, ignoreMutation: () => true };
+  return { dom, ignoreMutation: () => true, stopEvent: (e) => (e.target as Element).tagName === 'BUTTON' };
 }
 
-export const nodeViews = (resUrl: ResUrl): Record<string, (node: Node) => NodeView> => ({
-  image: node => ({ dom: imageDOM(imageGuid(node.attrs), node.attrs.filename, resUrl), ignoreMutation: () => true }),
-  raw: node => rawView(node, resUrl),
-  raw_inline: node => rawView(node, resUrl),
+export const nodeViews = (host: ViewHost): Record<string, (node: Node) => NodeView> => ({
+  image: node => ({ dom: imageDOM(imageGuid(node.attrs), node.attrs.filename, host.resUrl), ignoreMutation: () => true }),
+  raw: node => rawView(node, host),
+  raw_inline: node => rawView(node, host),
 });
 
 function toggleDone(view: EditorView, box: Element): void {
@@ -100,6 +119,7 @@ export function mousePlugin(onOpenLink: (url: string) => void): Plugin {
           return false;
         },
         click(_view, e) {
+          if (!e.ctrlKey && getSelection()?.isCollapsed !== false && playSegment(e.target as Element)) return false;
           const a = link(e);
           if (!a) return false;
           e.preventDefault(); // 任何情况下都不让页面自己跳转

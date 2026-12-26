@@ -29,6 +29,7 @@ type Service struct {
 	eng   *syncer.Engine
 	hooks Hooks
 	res   resLoader
+	todos todoCache
 }
 
 type (
@@ -44,6 +45,7 @@ type (
 		All     int        `json:"all"`
 		Unfiled int        `json:"unfiled"`
 		Trash   int        `json:"trash"`
+		Todos   int        `json:"todos"` // 未完成的待办总数
 		Books   []Notebook `json:"books"`
 	}
 	ListQuery struct {
@@ -141,6 +143,9 @@ func (s *Service) ListNotebooks() (NotebookList, error) {
 	l := NotebookList{All: all, Unfiled: unfiled, Trash: trash, Books: make([]Notebook, 0, len(books))}
 	for _, b := range books {
 		l.Books = append(l.Books, notebook(b))
+	}
+	if err == nil {
+		l.Todos, err = s.openTodos()
 	}
 	return l, err
 }

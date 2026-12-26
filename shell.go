@@ -45,6 +45,9 @@ type Shell struct {
 	svc          *service.Service
 	onVisible    func(bool) // 窗口显示/隐藏时通知同步引擎
 	onSync       func()
+	login        func()
+	expiry       *expiry
+	crash        *crashLog
 	tray         *application.SystemTray
 
 	saving    sync.Mutex // SaveSettings 串行

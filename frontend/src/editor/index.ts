@@ -38,6 +38,8 @@ export interface EditorHandle {
   replace(text: string, all: boolean): number;
   outline(): Heading[];
   scrollTo(pos: number): void;
+  /** 滚到第 index 个待办并短暂高亮；序号对不上时取最近的同文字项，没有则返回 false。 */
+  revealTodo(index: number, text: string): boolean;
   findStep(delta: 1 | -1): void;
   /** 光标移到当前查找结果之后。 */
   findToCursor(): void;
@@ -80,6 +82,8 @@ export interface EditorOptions {
   onFind?(s: FindState): void;
   /** 达到上限等原因导致操作没有执行（或只执行了一部分），message 可直接显示。 */
   onLimit?(message: string): void;
+  /** 另存附件（录音、文档等）。 */
+  onSaveRes?(guid: string): void;
   /** 粘贴出新表格时调用，每张一次：为当前笔记登记表格资源并返回其 name。不提供或失败时表格粘贴为文字。 */
   newTable?(): Promise<string>;
 }
@@ -114,7 +118,7 @@ export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle
     state: setDoc(''),
     editable: () => lossless && !readOnly,
     attributes: { class: 'vn-editor', spellcheck: 'false' },
-    nodeViews: nodeViews(opts.resUrl),
+    nodeViews: nodeViews({ resUrl: opts.resUrl, onSaveRes: opts.onSaveRes, onError: notify }),
     dispatchTransaction(tr) {
       if (tr.docChanged && !view.editable) return; // 只读时任何途径都不许改正文
       const before = view.state;
@@ -171,6 +175,22 @@ export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle
       return out;
     },
     scrollTo(pos) { (view.nodeDOM(pos) as HTMLElement | null)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
+    revealTodo(index, text) {
+      const squash = (s: string) => s.replace(/[\s\u200b\ufeff\u2060]/g, '');
+      const want = squash(text);
+      let best = -1, gap = Infinity, i = 0;
+      view.state.doc.descendants((n, pos) => {
+        if (n.type !== schema.nodes.todo_item) return;
+        const d = Math.abs(i++ - index);
+        if (d < gap && squash(n.firstChild!.textContent) === want) { best = pos; gap = d; }
+      });
+      const el = best < 0 ? null : view.nodeDOM(best) as HTMLElement | null;
+      if (!el) return false;
+      el.scrollIntoView({ block: 'center' });
+      // 用动画而不是加类名：编辑器会把 DOM 上的改动当成输入
+      el.animate?.([{ backgroundColor: 'var(--accent-soft)', boxShadow: '0 0 0 4px var(--accent-soft)' }, { backgroundColor: 'transparent', boxShadow: '0 0 0 4px transparent' }], { duration: 1800, easing: 'ease-in' });
+      return true;
+    },
     findStep: (delta) => finder.step(view, delta),
     findToCursor: () => finder.moveCursor(view),
     selectedText: () => plainText(copySlice(view.state.selection).content),

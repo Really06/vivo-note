@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
+
+	"vivonote/internal/setup"
 )
 
 func main() {
-	p := filepath.ToSlash(filepath.Join(os.Getenv("LOCALAPPDATA"), "VivoNote", "notes.db"))
+	p := filepath.ToSlash(filepath.Join(setup.DataDir(), "notes.db"))
 	db, err := sql.Open("sqlite", "file:"+p+"?mode=ro")
 	if err != nil {
 		panic(err)

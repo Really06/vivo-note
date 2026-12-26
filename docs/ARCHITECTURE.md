@@ -15,7 +15,7 @@ frontend/src/editor/    编辑器（ProseMirror），与其它界面代码隔离
 frontend/src/ui/        三栏界面
 ```
 
-数据目录 `%LOCALAPPDATA%\VivoNote`：`cred.bin`、`notes.db`、`res/`（附件缓存）、`webview/`、`app.log`。日志不得包含凭证和笔记内容。
+数据目录由 `internal/setup` 的 `DataDir` 决定（安装目录下的 `data` → 注册表 `HKCU\Software\VivoNote` 登记的位置 → `%LOCALAPPDATA%\VivoNote`）：`cred.bin`、`notes.db`、`res/`（附件缓存）、`webview/`、`app.log`。日志不得包含凭证和笔记内容。
 
 ## 界面调用的方法（Go `internal/service.Service`，前端用 `Call.ByName("vivonote/internal/service.Service.方法名", …)`）
 
@@ -125,3 +125,16 @@ function createEditor(el: HTMLElement, opts: {onChange(): void; onState(s: Toolb
 ```
 
 - 若 `parse → serialize` 与原文语义不等（`lossless=false`），该笔记强制只读，保证不丢数据。
+
+## 安装程序
+
+`installer/VivoNote.iss`（Inno Setup）负责界面和文件，其余由 `VivoNote.exe setup <命令>`（`internal/setup`）完成：
+
+- `prepare`：在复制文件之前执行。通过命名事件让主程序保存并退出，结束 MCP 转发进程，把现有数据搬到 `<安装目录>\data` 并登记，更新开机自启的路径。任何一步失败都中止安装。
+- 搬数据：同一磁盘直接改名；跨磁盘先复制、逐个核对，再删除原目录。文件修改时间要保留，登录到期时间可能由它推算。
+- 两种安装方式：普通安装登记在 HKCU；管理员安装登记在 HKLM，可放进 Program Files，更新时自动沿用。从普通安装改为管理员安装时，会清掉原来的登记、快捷方式和程序文件。
+- 管理员安装的 `data` 仍属于执行安装的账户：单独授予它写入权限，主程序始终以普通权限运行（安装完成后经资源管理器启动）。用另一个账户的管理员权限提权时，`prepare` 会拒绝，否则会找不到当前账户的数据。
+- 向导使用 `windows11` 样式并指定微软雅黑：系统弹窗和 Tahoma、Segoe UI 在英文界面的 Windows 上会把中文替换成多种字体。`side.png`、`corner.png` 由 `winres/icon.png` 排版而成。
+- 不接受：已有另一份笔记数据或其他程序 `data` 的文件夹、现有数据目录内部、Windows 文件夹、Program Files 本身、普通安装时的 Program Files 子文件夹、网络位置。
+- `quit` / `clean` / `purge`：卸载时退出程序、清理注册表、（用户选择删除时）删除数据。静默卸载一律保留数据。
+- `ChineseSimplified.isl` 取自 Inno Setup 官方仓库。

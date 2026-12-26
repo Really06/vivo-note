@@ -21,6 +21,7 @@ import (
 	"vivonote/internal/creds"
 	"vivonote/internal/mcpcli"
 	"vivonote/internal/service"
+	"vivonote/internal/setup"
 	"vivonote/internal/store"
 	"vivonote/internal/syncer"
 	"vivonote/internal/vivo"
@@ -39,7 +40,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "mcp" { // 只做转发，不碰日志、笔记库和单实例
 		os.Exit(mcpcli.Run(version))
 	}
-	dataDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "VivoNote")
+	if len(os.Args) > 1 && os.Args[1] == "setup" { // 由安装程序调用
+		os.Exit(setup.Run(os.Args[2:]))
+	}
+	dataDir := setup.DataDir()
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatal(err)
 	}
@@ -121,7 +125,7 @@ func main() {
 			recordError(shell, fmt.Sprint("panic: ", p.Error), p.FullStackTrace)
 		},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "vivonote-desktop",
+			UniqueID: setup.AppID,
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
 				if !slices.Contains(d.Args, hiddenArg) { // 开机自启或 MCP 拉起时不弹窗
 					shell.show()
@@ -145,6 +149,9 @@ func main() {
 	// 走到这里说明是唯一实例（第二个实例在 application.New 里就退出了）
 	shell.crash = startCrashLog(dataDir)
 	login.app, shell.app = app, app
+	if err := setup.OnQuit(shell.quit); err != nil {
+		log.Println("无法接收安装程序的退出请求:", err)
+	}
 	login.done = func(c creds.Creds) {
 		if err := connect(c); err != nil {
 			log.Println("登录未生效:", err)

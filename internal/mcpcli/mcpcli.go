@@ -8,12 +8,12 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"vivonote/internal/bridge"
+	"vivonote/internal/setup"
 )
 
 // Run 运行到标准输入关闭为止，返回进程退出码。
@@ -27,7 +27,7 @@ func Run(version string) int {
 		return 1
 	}
 	c := newCLI(options{
-		version: version, pipe: pipe, dataDir: filepath.Join(os.Getenv("LOCALAPPDATA"), "VivoNote"),
+		version: version, pipe: pipe, dataDir: setup.DataDir(),
 		launch: func() error { return launch(exe) },
 	})
 	c.serve(context.Background(), os.Stdin, os.Stdout)

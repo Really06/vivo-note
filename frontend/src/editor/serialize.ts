@@ -30,9 +30,22 @@ export function serializeBlock(node: Node): string {
     }
     case 'image': return openTag('vnote-image', { guid: a.guid, filename: a.filename }, {}, a.extra) + '</vnote-image>';
     case 'divider': return openTag('vnote-divider', {}, {}, a.extra) + '</vnote-divider>';
+    case 'table': return `${openTag('vnote-table', { filename: a.filename }, {}, a.extra)}${children(node)}</vnote-table>`;
+    case 'table_row': return `${openTag('table-tr', {}, {}, a.extra)}${children(node)}</table-tr>`;
+    case 'table_cell': return `${openTag('table-td', {}, {}, a.extra)}${cellLines(node)}</table-td>`;
     case 'raw': return a.html;
     default: throw new Error('未知节点 ' + node.type.name);
   }
+}
+
+/** 单独一行直接写文字；多行各包一个 <p>，否则会连成一行。原文里夹在 <p> 之间的裸文字照原样。 */
+function cellLines(cell: Node): string {
+  const wrapped = (i: number) => cell.maybeChild(i)?.attrs.p !== null;
+  return cell.children.map((l, i) => {
+    const bare = cell.childCount === 1 ? !l.attrs.p
+      : l.attrs.p === null && wrapped(i - 1) && wrapped(i + 1) && (l.childCount > 0 || !!l.attrs.empty);
+    return bare ? inline(l) : openTag('p', {}, {}, l.attrs.extra) + inline(l) + '</p>';
+  }).join('');
 }
 
 function inline(block: Node): string {

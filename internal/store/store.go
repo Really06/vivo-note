@@ -41,13 +41,15 @@ const (
 	DirtyStick
 	DirtyDeleted
 	DirtyNew // 服务端还没有这条笔记
+	DirtyBg  // 底色
 
 	DirtyText = DirtyTitle | DirtyContent
 )
 
-const schemaVersion = 1
+// migrations[i] 把库从版本 i 升到 i+1，全部在一个事务里执行。已发布的条目不能再改。
+var migrations = []string{schemaInit, schemaAgent, schemaBg}
 
-const schema = `
+const schemaInit = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE notebooks (
 	guid TEXT PRIMARY KEY, usn INTEGER NOT NULL, name TEXT NOT NULL, parent TEXT NOT NULL,
@@ -84,6 +86,24 @@ CREATE INDEX resources_note ON resources(note_guid);
 CREATE TABLE backups (guid TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, time INTEGER NOT NULL);
 `
 
+// agent_backups 是外部程序（MCP）每次写入前的原值，id 即调用编号；after 是写入后状态的散列，用于判断之后是否又有改动。
+const schemaAgent = `
+CREATE TABLE agent_backups (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, note_guid TEXT NOT NULL, time INTEGER NOT NULL,
+	created INTEGER NOT NULL, -- 1 = 该次调用新建了笔记，其余原值无意义
+	title TEXT NOT NULL, content TEXT NOT NULL, book TEXT NOT NULL,
+	stick INTEGER NOT NULL, stick_time INTEGER NOT NULL, deleted INTEGER NOT NULL, update_time INTEGER NOT NULL,
+	after TEXT NOT NULL
+);
+CREATE INDEX agent_backups_note ON agent_backups(note_guid, seq);
+`
+
+// 底色可在本机修改，需要记录服务端的原值。
+const schemaBg = `
+ALTER TABLE notes ADD COLUMN base_bg TEXT NOT NULL DEFAULT '';
+UPDATE notes SET base_bg=bg_color;
+`
+
 // Note 是 notes 表的一行。
 type Note struct {
 	GUID                      string
@@ -108,22 +128,25 @@ type Note struct {
 	Rev                       int64
 	Blank                     bool
 	Digest, Plain, Thumb      string
+	BaseBg                    string
 }
 
 const noteCols = `guid,title,content,book,stick,stick_time,deleted,
 	base_title,base_content,base_book,base_stick,base_deleted,usn,base_usn,remote_title,remote_digest,
 	sent,sent_title,sent_content,create_time,update_time,type,encrypt,bg_color,paper,ready,remote_rev,
-	dirty,rev,blank,digest,plain,thumb`
+	dirty,rev,blank,digest,plain,thumb,base_bg`
 
 // 列表用：不读出正文等大字段。
-var lightCols = strings.NewReplacer(",content,", ",'',", "base_content,", "'',", "sent_content,", "'',", "plain,", "'',",
-	",book,", ",CASE WHEN book IN (SELECT guid FROM notebooks) THEN book ELSE '0' END,").Replace(noteCols)
+var lightCols = strings.NewReplacer("title,content,book,", "title,'',"+shownBook+",", "base_content,", "'',", "sent_content,", "'',", "plain,", "'',").Replace(noteCols)
+
+// shownBook 是显示用的笔记本：笔记本不存在时归入“未分类”。
+const shownBook = "CASE WHEN book IN (SELECT guid FROM notebooks) THEN book ELSE '0' END"
 
 func (n *Note) fields() []any {
 	return []any{&n.GUID, &n.Title, &n.Content, &n.Book, &n.Stick, &n.StickTime, &n.Deleted,
 		&n.BaseTitle, &n.BaseContent, &n.BaseBook, &n.BaseStick, &n.BaseDeleted, &n.USN, &n.BaseUSN, &n.RemoteTitle, &n.RemoteDigest,
 		&n.Sent, &n.SentTitle, &n.SentContent, &n.CreateTime, &n.UpdateTime, &n.Type, &n.Encrypt, &n.BgColor, &n.Paper, &n.Ready, &n.RemoteRev,
-		&n.Dirty, &n.Rev, &n.Blank, &n.Digest, &n.Plain, &n.Thumb}
+		&n.Dirty, &n.Rev, &n.Blank, &n.Digest, &n.Plain, &n.Thumb, &n.BaseBg}
 }
 
 // IsNew 表示服务端还没有这条笔记。
@@ -148,6 +171,7 @@ func (n *Note) diff() int {
 	set(n.Stick != n.BaseStick, DirtyStick)
 	set(n.Deleted != n.BaseDeleted, DirtyDeleted)
 	set(n.IsNew(), DirtyNew)
+	set(n.BgColor != n.BaseBg, DirtyBg)
 	return d
 }
 
@@ -183,14 +207,15 @@ func (s *Store) migrate() error {
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			return err
 		}
-		switch v {
-		case schemaVersion:
-			return nil
-		case 0:
-			_, err := tx.Exec(schema + fmt.Sprintf("PRAGMA user_version=%d;", schemaVersion))
-			return err
+		if v < 0 || v > len(migrations) {
+			return fmt.Errorf("本地库版本 %d 不受支持，请升级程序", v)
 		}
-		return fmt.Errorf("本地库版本 %d 不受支持，请升级程序", v)
+		for ; v < len(migrations); v++ {
+			if _, err := tx.Exec(migrations[v] + fmt.Sprintf("PRAGMA user_version=%d;", v+1)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

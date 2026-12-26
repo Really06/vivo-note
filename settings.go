@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	version       = "0.2.0"
+	version       = "0.3.0"
 	defaultHotkey = "Ctrl+Alt+N"
 	hiddenArg     = "--hidden" // 开机自启时带上，不显示窗口
 )
@@ -30,11 +30,19 @@ const (
 type Settings struct {
 	Autostart         bool   `json:"autostart"`
 	StartHidden       bool   `json:"startHidden"`
+	CloseAction       string `json:"closeAction"` // 关闭窗口时：tray 留在托盘，exit 直接退出；mcp 子进程也读它决定是否拉起主程序
 	LightAfterMinutes int    `json:"lightAfterMinutes"`
 	Hotkey            string `json:"hotkey"` // 空 = 停用
 	Theme             string `json:"theme"`  // system light dark
 	Zoom              int    `json:"zoom"`   // 百分比
 	RememberWindow    bool   `json:"rememberWindow"`
+	Keymap            Keymap `json:"keymap"`
+}
+
+// Keymap 是程序内快捷键：模板加逐项修改。内容由界面解释，见 frontend/src/keys.ts。
+type Keymap struct {
+	Template  string              `json:"template"`
+	Overrides map[string][]string `json:"overrides"`
 }
 
 // windowState 是上次关闭时的窗口位置（与缩放无关的逻辑像素）。
@@ -49,7 +57,7 @@ type settingsFile struct {
 }
 
 func defaultSettings() Settings {
-	return Settings{StartHidden: true, LightAfterMinutes: 5, Hotkey: defaultHotkey, Theme: "system", Zoom: 100, RememberWindow: true}
+	return Settings{StartHidden: true, CloseAction: "tray", LightAfterMinutes: 5, Hotkey: defaultHotkey, Theme: "system", Zoom: 100, RememberWindow: true}
 }
 
 func (v *Settings) normalize() {
@@ -59,10 +67,19 @@ func (v *Settings) normalize() {
 	if v.Theme != "light" && v.Theme != "dark" {
 		v.Theme = "system"
 	}
+	if v.CloseAction != "exit" {
+		v.CloseAction = "tray"
+	}
 	if v.Zoom < 50 || v.Zoom > 200 {
 		v.Zoom = 100
 	}
 	v.Hotkey = strings.TrimSpace(v.Hotkey)
+	if v.Keymap.Template == "" {
+		v.Keymap.Template = "vivo"
+	}
+	if v.Keymap.Overrides == nil {
+		v.Keymap.Overrides = map[string][]string{}
+	}
 }
 
 func loadSettings(path string) settingsFile {
@@ -275,6 +292,29 @@ func (s *Shell) ExportNotes() (string, error) {
 	log.Printf("导出完成：%d 条，跳过 %d 条，缺图 %d 张", res.Notes, res.Skipped, res.MissingImages)
 	_ = exec.Command("explorer.exe", dir).Start()
 	return dir, nil
+}
+
+// ExportNote 导出一条笔记，format 为 md 或 txt；取消返回 false。
+func (s *Shell) ExportNote(guid, format string) (bool, error) {
+	kind, pattern := "Markdown", "*.md"
+	if format != "md" {
+		format, kind, pattern = "txt", "文本文件", "*.txt"
+	}
+	p, err := s.app.Dialog.SaveFile().SetFilename(service.ExportName(s.svc, guid)+"."+format).AddFilter(kind, pattern).
+		AttachToWindow(s.window()).PromptForSingleSelection()
+	if err != nil || p == "" {
+		return false, err
+	}
+	if filepath.Ext(p) == "" {
+		p += "." + format
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := service.ExportNote(ctx, s.svc, guid, p, format); err != nil {
+		log.Println("导出单条笔记失败:", err)
+		return false, errors.New("导出失败，请检查所选位置是否可写")
+	}
+	return true, nil
 }
 
 // SaveImage 另存图片，取消返回 false。

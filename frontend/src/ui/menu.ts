@@ -1,3 +1,4 @@
+import { shortcut } from '../keys';
 import { h, icon, type IconName } from './dom';
 
 export interface MenuItem {
@@ -7,6 +8,7 @@ export interface MenuItem {
   danger?: boolean;
   swatch?: string;   // 颜色方块
   indent?: number;
+  hint?: string;     // 动作 id，右侧显示其快捷键
   run(): void;
 }
 type Anchor = HTMLElement | { x: number; y: number };
@@ -57,6 +59,8 @@ export function openMenu(anchor: Anchor, items: (MenuItem | '-')[], opts: { labe
     } else {
       if (item.icon) b.append(icon(item.icon));
       b.append(h('span', { class: 'menu-label' }, item.label));
+      const key = item.hint && shortcut(item.hint);
+      if (key) b.append(h('span', { class: 'menu-key' }, key));
       if (item.checked) b.append(icon('check'));
     }
     buttons.push(b);

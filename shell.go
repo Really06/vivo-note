@@ -49,6 +49,7 @@ type Shell struct {
 
 	saving    sync.Mutex // SaveSettings 串行
 	exporting sync.Mutex
+	quitting  sync.Mutex
 
 	mu     sync.Mutex
 	win    *application.WebviewWindow
@@ -152,12 +153,16 @@ func (s *Shell) newWindow() *application.WebviewWindow {
 	w.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) { s.syncTitleBar() })
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		s.mu.Lock()
-		allow := s.allowClose
+		allow, exit := s.allowClose, s.set.CloseAction == "exit"
 		s.mu.Unlock()
 		if allow {
 			return
 		}
 		e.Cancel()
+		if exit {
+			go s.quit()
+			return
+		}
 		s.hide()
 	})
 	return w
@@ -258,9 +263,17 @@ func (s *Shell) prepareClose() error {
 }
 
 func (s *Shell) quit() {
+	if !s.quitting.TryLock() {
+		return
+	}
+	defer s.quitting.Unlock()
 	s.rememberBounds()
 	if err := s.prepareClose(); err != nil {
 		log.Println("退出前保存:", err)
+		if !confirmBox("正在编辑的内容没能保存，退出会丢失。仍要退出吗？") {
+			s.show()
+			return
+		}
 	}
 	s.app.Quit()
 }

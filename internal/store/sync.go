@@ -296,7 +296,12 @@ func applyNote(tx *sql.Tx, r *vivo.Note, ch *Changes) error {
 		n.UpdateTime = r.UpdateTime
 	}
 	n.CreateTime, n.Type, n.Encrypt = r.CreateTime, r.Type, r.EncryptType
-	n.BgColor, n.Paper = string(r.BgColor), string(r.PaperTexture)
+	if bg := string(r.BgColor); isNew || n.BgColor == n.BaseBg {
+		n.BgColor, n.BaseBg = bg, bg
+	} else {
+		n.BaseBg = bg
+	}
+	n.Paper = string(r.PaperTexture)
 	n.RemoteTitle, n.RemoteDigest = r.Title, r.ContentDigest
 	n.USN = r.USN
 	if n.Encrypt != 0 { // 加密笔记不取正文，本地也不留明文；未推送的改动另存
@@ -311,6 +316,9 @@ func applyNote(tx *sql.Tx, r *vivo.Note, ch *Changes) error {
 		n.Sent, n.SentTitle, n.SentContent = false, "", ""
 		n.RemoteDigest, n.Ready, n.BaseUSN = "", false, n.USN
 		if _, err := tx.Exec("DELETE FROM backups WHERE guid=?", n.GUID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM agent_backups WHERE note_guid=?", n.GUID); err != nil {
 			return err
 		}
 	}
@@ -498,6 +506,9 @@ func (s *Store) FinishPush(sent *Note, fields int, res *vivo.PushResult) (contig
 		}
 		if fields&(DirtyBook|DirtyNew) != 0 {
 			n.BaseBook = sent.Book
+		}
+		if fields&(DirtyBg|DirtyNew) != 0 {
+			n.BaseBg = sent.BgColor
 		}
 		if fields&(DirtyStick|DirtyNew) != 0 {
 			n.BaseStick = sent.Stick

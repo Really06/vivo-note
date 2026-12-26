@@ -413,8 +413,9 @@ func escape(us []unit, oneLine bool) {
 		}
 		switch u.r {
 		case '\\':
+			// 带格式的反斜杠可能被移到定界符外侧，一并转义
 			u.esc = next == 0 || unicode.IsSpace(next) || next == '\ufffc' || next < 128 && (unicode.IsPunct(next) || unicode.IsSymbol(next)) ||
-				i+1 < len(us) && (us[i+1].marks != u.marks || us[i+1].link != u.link)
+				u.marks != 0 || i+1 < len(us) && (us[i+1].marks != u.marks || us[i+1].link != u.link)
 		case '`':
 			u.esc = backticks > 1
 		case '<':
@@ -508,6 +509,13 @@ func escapeDelimiters(us []unit, plain []rune, inURL []bool, c rune, generated b
 		if c == '_' {
 			x.open = left && (!right || bp)
 			x.close = right && (!left || ap)
+		}
+		// 紧挨着生成定界符的 _ 贴合情况会改变，只要不在单词中间就转义
+		touches := us[i].marks != 0 || i > 0 && us[i-1].marks != 0 || j < len(us) && us[j].marks != 0
+		if c == '_' && touches && !(left && right && !bp && !ap) {
+			for k := i; k < j; k++ {
+				us[k].esc = true
+			}
 		}
 		runs = append(runs, x)
 		i = j - 1

@@ -340,6 +340,14 @@ func (s *Store) Move(guid, book string) error {
 	})
 }
 
+// SetBgColor 更换笔记底色，color 为官方编号。
+func (s *Store) SetBgColor(guid, color string) error {
+	return s.edit(guid, func(_ *sql.Tx, n *Note) error {
+		n.BgColor = color
+		return nil
+	})
+}
+
 func (s *Store) SetStick(guid string, on bool) error {
 	return s.edit(guid, func(_ *sql.Tx, n *Note) error {
 		if n.Stick != on {

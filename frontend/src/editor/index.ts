@@ -2,15 +2,18 @@
 import { history, redoDepth, undoDepth } from 'prosemirror-history';
 import type { Node } from 'prosemirror-model';
 import { EditorState, type Plugin } from 'prosemirror-state';
+import { tableEditing } from 'prosemirror-tables';
 import { EditorView } from 'prosemirror-view';
 import { clipboardPlugin } from './clipboard';
-import { activeMarks, editingPlugins, fillStoredMarks, insertBlock, toCommand } from './commands';
+import { activeMarks, applyFormat, editingPlugins, fillStoredMarks, type Format, insertBlock, readFormat, toCommand } from './commands';
 import { isLossless } from './compare';
 import './editor.css';
 import { createFind, type FindState } from './find';
 import { parseHTML } from './parse';
 import { HEADING_SIZE, schema } from './schema';
 import { differs, serialize } from './serialize';
+import { copySlice, inTable, plainText, tableCommand, tablePlugins } from './table';
+import { tableTools } from './tableTools';
 import { mousePlugin, nodeViews } from './views';
 
 export type { FindState };
@@ -30,27 +33,40 @@ export interface EditorHandle {
   /** filename 即资源 name，正文靠它对应资源。 */
   insertImage(filename: string): void;
   /** 查找并高亮，空串为结束；重新载入正文后仍有效。first 为 true 时从头开始，否则从当前位置往后。 */
-  find(query: string, first?: boolean): void;
+  find(query: string, first?: boolean, matchCase?: boolean): void;
+  /** 替换当前一处或全部，返回替换了几处。 */
+  replace(text: string, all: boolean): number;
+  outline(): Heading[];
+  scrollTo(pos: number): void;
   findStep(delta: 1 | -1): void;
   /** 光标移到当前查找结果之后。 */
   findToCursor(): void;
   selectedText(): string;
 }
 
+/** 目录中的一项，pos 只在正文未变时有效。 */
+export interface Heading { level: number; text: string; pos: number }
+
 export type Command =
-  | { type: 'undo' | 'redo' | 'bold' | 'italic' | 'underline' | 'strike' | 'bullet' | 'ordered' | 'todo' | 'divider' | 'clearFormat' }
+  | { type: 'undo' | 'redo' | 'bold' | 'italic' | 'underline' | 'strike' | 'bullet' | 'ordered' | 'letter' | 'todo' | 'clearFormat' | 'toggleHighlight' | 'toggleDone' | 'copyFormat' | 'pasteFormat' }
+  | { type: 'divider'; style?: 'line' | 'dotted' | 'smile' | 'xxoo' }
   | { type: 'heading'; level: 0 | 1 | 2 | 3 }
   | { type: 'align'; value: 'left' | 'center' | 'right' }
   | { type: 'indent'; delta: 1 | -1 }
   | { type: 'fontSize'; px: number }
   | { type: 'color'; value: string | null }
-  | { type: 'highlight'; value: string | null };
+  | { type: 'highlight'; value: string | null }
+  /** filename 即表格资源的 name，由后端生成。光标在表格内时不生效，先看 ToolbarState.inTable。 */
+  | { type: 'insertTable'; rows: number; cols: number; filename: string }
+  | { type: 'addRowBefore' | 'addRowAfter' | 'addColBefore' | 'addColAfter' | 'deleteRow' | 'deleteCol' | 'deleteTable' };
 
 export interface ToolbarState {
   bold: boolean; italic: boolean; underline: boolean; strike: boolean;
   heading: 0 | 1 | 2 | 3; align: 'left' | 'center' | 'right'; fontSize: number;
-  color: string | null; highlight: string | null; list: 'bullet' | 'ordered' | 'todo' | null;
+  color: string | null; highlight: string | null; list: 'bullet' | 'ordered' | 'letter' | 'todo' | null;
   canUndo: boolean; canRedo: boolean;
+  /** 光标在表格单元格里：官方只允许纯文字，格式、列表、插入等命令都不生效。 */
+  inTable: boolean;
 }
 
 export interface EditorOptions {
@@ -62,12 +78,23 @@ export interface EditorOptions {
   onOpenLink(url: string): void;
   /** 查找结果的数量或当前项变化。 */
   onFind?(s: FindState): void;
+  /** 达到上限等原因导致操作没有执行（或只执行了一部分），message 可直接显示。 */
+  onLimit?(message: string): void;
+  /** 粘贴出新表格时调用，每张一次：为当前笔记登记表格资源并返回其 name。不提供或失败时表格粘贴为文字。 */
+  newTable?(): Promise<string>;
 }
 
 export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle {
   const finder = createFind();
+  const notify = (message: string) => opts.onLimit?.(message);
+  /** 等待期间换了笔记时返回 null：这个资源属于原来那条笔记，不能用。 */
+  const newTable = opts.newTable && (async () => {
+    const at = loaded, name = await opts.newTable!();
+    return at === loaded ? name : null;
+  });
   const plugins: Plugin[] = [
-    clipboardPlugin(opts.onPasteImage), mousePlugin(opts.onOpenLink), ...editingPlugins(), history(), finder.plugin,
+    clipboardPlugin(opts.onPasteImage, { newTable, notify }), mousePlugin(opts.onOpenLink), ...tablePlugins(notify), ...editingPlugins(), tableEditing({ allowTableNodeSelection: true }),
+    tableTools(() => lossless && !readOnly, notify), history(), finder.plugin,
   ];
   let original = '', loaded: Node, lossless = true, readOnly = false;
 
@@ -98,6 +125,7 @@ export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle
     },
   });
 
+  let painter: Format | null = null;
   let found = '';
   const reportFind = () => {
     const s = finder.state(view.state), now = JSON.stringify(s);
@@ -127,16 +155,25 @@ export function createEditor(el: HTMLElement, opts: EditorOptions): EditorHandle
     state: () => toolbarState(view.state),
     run(cmd) {
       if (!view.editable) return;
-      toCommand(cmd)(view.state, view.dispatch, view);
+      if (cmd.type === 'copyFormat') painter = readFormat(view.state);
+      else if (cmd.type === 'pasteFormat') { if (painter) applyFormat(painter)(view.state, view.dispatch); }
+      else (tableCommand(cmd, notify) ?? toCommand(cmd))(view.state, view.dispatch, view);
       view.focus();
     },
     insertImage(filename) {
       insertBlock(schema.nodes.image.create({ filename }))(view.state, view.dispatch);
     },
-    find: (query, first = false) => finder.query(view, query, first),
+    find: (query, first = false, matchCase) => finder.query(view, query, first, matchCase),
+    replace: (text, all) => finder.replace(view, text, all),
+    outline() {
+      const out: Heading[] = [];
+      view.state.doc.forEach((n, pos) => { if (n.attrs.htype && n.textContent.trim()) out.push({ level: Number(n.attrs.htype[1]) || 1, text: n.textContent.trim(), pos }); });
+      return out;
+    },
+    scrollTo(pos) { (view.nodeDOM(pos) as HTMLElement | null)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
     findStep: (delta) => finder.step(view, delta),
     findToCursor: () => finder.moveCursor(view),
-    selectedText: () => view.state.doc.textBetween(view.state.selection.from, view.state.selection.to, '\n'),
+    selectedText: () => plainText(copySlice(view.state.selection).content),
   };
 }
 
@@ -152,6 +189,12 @@ function toolbarState(state: EditorState): ToolbarState {
   let list: ToolbarState['list'] = null, block: Node = $from.parent;
   for (let d = $from.depth; d > 0 && !list; d--) list = LIST_KIND[$from.node(d).type.name] ?? null;
   if (list) block = $from.node(-1);
+  if (list === 'ordered') for (let d = $from.depth; d > 0; d--) {
+    const n = $from.node(d);
+    if (n.type.name !== 'ordered_list') continue;
+    if (n.attrs.extra?.style['list-style-type'] === 'lower-alpha') list = 'letter';
+    break;
+  }
   const htype = block.attrs.htype ?? '', align = block.attrs.align;
   const size = attr('font_size', 'size') ?? HEADING_SIZE[htype] ?? block.attrs.extra?.style['font-size'];
   return {
@@ -160,6 +203,6 @@ function toolbarState(state: EditorState): ToolbarState {
     align: align === 'center' || align === 'right' ? align : 'left',
     fontSize: parseFloat(size) || 16,
     color: attr('color', 'vcolor'), highlight: attr('highlight', 'vcolor'),
-    list, canUndo: undoDepth(state) > 0, canRedo: redoDepth(state) > 0,
+    list, canUndo: undoDepth(state) > 0, canRedo: redoDepth(state) > 0, inTable: inTable(state),
   };
 }

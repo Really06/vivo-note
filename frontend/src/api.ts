@@ -1,4 +1,5 @@
 // 界面调用后端的唯一入口。类型与方法见 docs/ARCHITECTURE.md。
+import type { Keymap } from './keys';
 import { Browser, Call, Events } from '@wailsio/runtime';
 
 export interface State {
@@ -26,19 +27,35 @@ export interface Draft { guid: string; remoteRev: number; title?: string; conten
 export interface SaveResult { note: NoteItem; conflictGuid: string }
 export interface ViewState { guid: string; scroll: number; openSettings?: boolean }
 export interface Settings {
-  autostart: boolean; startHidden: boolean; lightAfterMinutes: number; hotkey: string;
-  theme: 'system' | 'light' | 'dark'; zoom: number; rememberWindow: boolean;
+  autostart: boolean; startHidden: boolean; closeAction: 'tray' | 'exit'; lightAfterMinutes: number; hotkey: string;
+  theme: 'system' | 'light' | 'dark'; zoom: number; rememberWindow: boolean; keymap: Keymap;
 }
+export interface HistoryItem { guid: string; time: number; source: string }
 export interface AppInfo { version: string; dataDir: string; dbBytes: number; cacheBytes: number }
 
 /** 未分类笔记的 notebookGuid。 */
 export const UNFILED = '0';
 
-export interface EventMap { state: State; 'prepare-close': unknown; 'open-settings': unknown; export: { done: number; total: number }; 'notes-changed': { guids: string[] } }
+// 外部 MCP，见 docs/MCP.md
+export interface AgentConfig { enabled: boolean; level: 'read' | 'basic' | 'full'; scope: 'all' | 'only' | 'except'; notebooks: string[] }
+export interface AgentStatus { config: AgentConfig; running: boolean; clients: { name: string; since: number }[]; grants: number; error: string }
+export interface AgentCall {
+  id: string; time: number; client: string; tool: string; title: string; summary: string;
+  result: 'ok' | 'denied' | 'timeout' | 'error' | 'unknown'; message: string; undoable: boolean; undone: boolean;
+}
+export interface AgentConfirm {
+  id: string; client: string; action: 'edit' | 'move' | 'trash'; noteGuid: string; title: string;
+  detail: { label: string; before: string; after: string }[]; deadline: number;
+}
+export interface ClientConfig { name: string; hint: string; text: string }
+
+export interface EventMap {
+  'agent-status': AgentStatus; 'agent-confirm': unknown; 'agent-call': unknown; 'agent-flush': { id: string; guid: string };
+  state: State; 'prepare-close': unknown; 'open-settings': unknown; export: { done: number; total: number }; 'notes-changed': { guids: string[] } }
 
 /** 后端通道：真实环境为 Wails，普通浏览器开发时为 mock。 */
 export interface Backend {
-  /** 默认调用 Service；以 Shell. 开头的由窗口外壳处理。 */
+  /** 默认调用 Service；以 Shell. 开头的由窗口外壳处理，Panel. 开头的由外部 MCP 模块处理。 */
   call(method: string, args: unknown[]): Promise<unknown>;
   on<K extends keyof EventMap>(event: K, fn: (data: EventMap[K]) => void): void;
   resUrl(guid: string, thumb: boolean): string;
@@ -46,7 +63,7 @@ export interface Backend {
 }
 
 const wails: Backend = {
-  call: (method, args) => Call.ByName(method.startsWith('Shell.') ? `main.${method}` : `vivonote/internal/service.Service.${method}`, ...args),
+  call: (method, args) => Call.ByName(method.startsWith('Shell.') ? `main.${method}` : method.startsWith('Panel.') ? `vivonote/internal/agent.${method}` : `vivonote/internal/service.Service.${method}`, ...args),
   on: (event, fn) => { Events.On(event, (e) => fn(e.data)); },
   resUrl: (guid, thumb) => `/res/${encodeURIComponent(guid)}${thumb ? '?thumb=1' : ''}`,
   openURL: (url) => { void Browser.OpenURL(url); },
@@ -81,6 +98,11 @@ export const api = {
   createNotebook: (name: string, parentGuid: string) => call<Notebook>('CreateNotebook', name, parentGuid),
   renameNotebook: (guid: string, name: string) => call<void>('RenameNotebook', guid, name),
   deleteNotebook: (guid: string) => call<void>('DeleteNotebook', guid),
+  addTable: (noteGuid: string) => call<{ guid: string; name: string }>('AddTable', noteGuid),
+  setBgColor: (guid: string, color: string) => call<void>('SetBgColor', guid, color),
+  listHistory: async (guid: string) => (await call<HistoryItem[] | null>('ListHistory', guid)) ?? [],
+  getHistory: (guid: string, version: string) => call<{ title: string; content: string }>('GetHistory', guid, version),
+  exportNote: (guid: string, format: 'md' | 'txt') => call<boolean>('Shell.ExportNote', guid, format),
   getViewState: () => call<ViewState>('Shell.GetViewState'),
   getSettings: () => call<Settings>('Shell.GetSettings'),
   saveSettings: (s: Settings) => call<Settings>('Shell.SaveSettings', s),
@@ -93,6 +115,22 @@ export const api = {
   uiReady: (v: ViewState) => call<void>('Shell.UIReady', v),
   addImage: (noteGuid: string, name: string, mime: string, dataBase64: string) =>
     call<{ guid: string; name: string }>('AddImage', noteGuid, name, mime, dataBase64),
+};
+
+export const agent = {
+  status: () => call<AgentStatus>('Panel.GetStatus'),
+  save: (c: AgentConfig) => call<AgentStatus>('Panel.SaveConfig', c),
+  clearGrants: () => call<void>('Panel.ClearGrants'),
+  calls: async (offset: number, limit: number) => {
+    const r = await call<{ items: AgentCall[] | null; total: number }>('Panel.ListCalls', offset, limit);
+    return { items: r.items ?? [], total: r.total };
+  },
+  undo: (id: string) => call<void>('Panel.UndoCall', id),
+  clearCalls: () => call<void>('Panel.ClearCalls'),
+  confirms: async () => (await call<AgentConfirm[] | null>('Panel.PendingConfirms')) ?? [],
+  answer: (id: string, allow: boolean) => call<void>('Panel.AnswerConfirm', id, allow),
+  clientConfigs: async () => (await call<ClientConfig[] | null>('Panel.ClientConfigs')) ?? [],
+  flushDone: (id: string) => call<void>('Panel.FlushDone', id),
 };
 
 export const on: Backend['on'] = (event, fn) => backend.on(event, fn);

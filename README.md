@@ -11,7 +11,7 @@ vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wa
 
 - `docs/PLAN.md`：方案、规则、进度
 - `docs/ARCHITECTURE.md`：模块、接口约定、同步规则
-- `docs/MCP.md`：外部 MCP 能力方案（待确认）
+- `docs/MCP.md`：外部 MCP 能力：调用方式、权限、工具、界面接口
 - `docs/API.md`：vivo 接口、加密、正文格式、附件流程
 
 ## 联调工具（本机）
@@ -19,6 +19,7 @@ vivo 原子笔记的轻量桌面客户端（非官方，自用）。Windows，Wa
 - `VIVONOTE_READONLY=1`：拦截一切写入，用真实账号看效果时用。
 - `VIVONOTE_WEBVIEW_ARGS="--remote-debugging-port=9334 --remote-allow-origins=*"`：开调试端口，配合 `research/tools/shot.mjs` 截图、执行脚本。
 - `go run ./cmd/devexport node research/tools/e2e_write.mjs`：端到端写入测试，只操作自己新建的测试笔记。
+- `go run ./cmd/devexport node research/tools/e2e_mcp.mjs`：MCP 真机联调（先删除 `%LOCALAPPDATA%\VivoNote\mcp.json` 恢复默认，轻量模式设为“立即”）。
 - `go run ./cmd/devexport node research/tools/e2e_books.mjs`：笔记本与回收站联调，只操作自己新建的测试笔记本。
 - `go run ./cmd/devexport node research/tools/export_corpus.mjs`：导出真实正文供编辑器往返测试，用完请删除（含私人内容）。改编辑器后务必重跑。
 - `research/tools/mem.ps1`：统计程序及 WebView2 子进程内存。

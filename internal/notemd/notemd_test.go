@@ -69,6 +69,7 @@ func TestMarks(t *testing.T) {
 		// 两种定界符嵌套且紧贴汉字时无法同时表达，舍弃外层的加粗
 		{"删除线加粗贴汉字", `<p>中<strong><s>甲</s></strong>文</p>`, "中~~甲~~文"},
 		{"跨换行", `<p><strong>a<br>b</strong></p>`, "**a\\\nb**"},
+		{"加粗里的反斜杠", `<p>中<em>\a</em></p>`, `中\\*a*`},
 		{"内容里的星号", `<p><strong>2*3 *</strong></p>`, `**2\*3 \***`},
 	}.run(t, Options{})
 }

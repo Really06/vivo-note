@@ -133,7 +133,7 @@ AES 密钥与 IV 均为 16 位随机 `[0-9A-Z]`，由客户端生成；响应用
 | 高亮 | `<vnote-mark vcolor="yellow" type="1">`：red yellow blue green black [静态] |
 | 列表 | `<ul><li>`、`<ol style="list-style-type: decimal;"><li>`（另有 lower-alpha） |
 | 待办 | `<vnote-todo><todo-item done="false">…</todo-item></vnote-todo>` |
-| 表格 | `<vnote-table guid filename><table-tr><table-td>…` |
+| 表格 | `<vnote-table filename="TABLE_yyyyMMdd_HHmmssSS_guid(资源guid)"><table-tr><table-td>…`；单元格只有纯文字，单行直接写，多行每行一个 `<p>`；没有合并、列宽、背景。上限 40 行 × 12 列、每格 200 字、每条 50 张 [静态+语料] |
 | 分割线 | `<vnote-divider vcolor="black" type="line" size="1"></vnote-divider>`（line/dotted/smile/xxoo） |
 | 图片 | `<vnote-image filename="IMG_20261225_202212400_guid(资源guid).png"></vnote-image>`；靠 `filename` = 资源 `name` 对应，真实笔记里都没有 guid 属性 [实测] |
 | 其它 | `vnote-video`、`vnote-audio2`、`vnote-doc`、`vnote-audio`(录音)、`vnote-layout`、`vnote-symbol`、`vnote-font` [静态] |
@@ -157,6 +157,7 @@ AES 密钥与 IV 均为 16 位随机 `[0-9A-Z]`，由客户端生成；响应用
 4. 大文件 [静态]：`rangeUpload.do`（另加 `x-yun-partidx`、`x-yun-length`）→ `confirmRangeUpload.do {metaId, fileCheckSum, checkSumList}`
 5. 用 `combineSync` 同时提交资源（`createSync.resources`）和带 `<vnote-image>` 的正文。资源：
    `{guid, name, mime:"png", resourceKey:metaId, domainAddr:uploadUrl, resourceSize, resType:1, noteGuid, createTime, updateTime, fileID:metaId, deleted:1, sort, category}`
+   新建表格的资源：`{guid, name: filename, mime:"table", resourceKey: guid, domainAddr:"table", resourceSize:0, resType:2, category:9, fileID:"table", clientType:"table", …}`，不需上传文件，与正文同一次提交。
    `category`：3 图片 4 涂鸦 5 录音 6 音频 7 视频 8 文档 9 表格（表格 `resType:2`、`resourceKey=guid`、`domainAddr:"table"`）
 
 下载：原图 `{domainAddr}/api/file/webdisk/source/{metaId}?stsToken=…`，缩略图 `/thumb/{metaId}/w108h108?stsToken=…&openId=…`。

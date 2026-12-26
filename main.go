@@ -15,7 +15,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"vivonote/internal/agent"
 	"vivonote/internal/creds"
+	"vivonote/internal/mcpcli"
 	"vivonote/internal/service"
 	"vivonote/internal/store"
 	"vivonote/internal/syncer"
@@ -32,6 +34,9 @@ var trayIcon []byte
 var appIcon []byte
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "mcp" { // 只做转发，不碰日志、笔记库和单实例
+		os.Exit(mcpcli.Run(version))
+	}
 	dataDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "VivoNote")
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatal(err)
@@ -56,6 +61,17 @@ func main() {
 		Emit: func(name string, data any) { login.app.Event.Emit(name, data) },
 	})
 	shell.st, shell.svc, shell.onSync = st, svc, eng.SyncNow
+	exe, err := os.Executable()
+	if err != nil {
+		fatal("启动失败", err)
+	}
+	ag := agent.New(agent.Options{
+		Store: st, DataDir: dataDir, Exe: exe, Version: version,
+		LocalChanged: eng.LocalChanged,
+		Emit:         func(name string, data any) { login.app.Event.Emit(name, data) },
+		ShowWindow:   shell.show,
+		WindowOpen:   func() bool { return shell.window() != nil },
+	})
 	connect := func(c creds.Creds) error {
 		if err := st.BindAccount(c.OpenID); err != nil {
 			return err
@@ -70,6 +86,7 @@ func main() {
 		Services: []application.Service{
 			application.NewService(svc),
 			application.NewService(shell),
+			application.NewService(ag.Panel),
 		},
 		Assets: application.AssetOptions{
 			Handler:        routes(service.ResHandler(svc)),
@@ -78,8 +95,12 @@ func main() {
 		},
 		RawMessageHandler: login.HandleRaw,
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               "vivonote-desktop",
-			OnSecondInstanceLaunch: func(application.SecondInstanceData) { shell.show() },
+			UniqueID: "vivonote-desktop",
+			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
+				if !slices.Contains(d.Args, hiddenArg) { // 开机自启或 MCP 拉起时不弹窗
+					shell.show()
+				}
+			},
 		},
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
@@ -87,6 +108,7 @@ func main() {
 			AdditionalBrowserArgs:         strings.Fields(os.Getenv("VIVONOTE_WEBVIEW_ARGS")), // 仅供本机调试
 		},
 		OnShutdown: func() {
+			ag.Close()
 			eng.Stop()
 			if err := st.Close(); err != nil {
 				log.Println("关闭笔记库:", err)
@@ -115,6 +137,7 @@ func main() {
 		log.Println("读取凭证失败，需要重新登录:", err)
 	}
 	eng.Start(context.Background())
+	ag.Start()
 	shell.buildTray(trayIcon)
 	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) { shell.syncTitleBar() })
 	if err := shell.changeHotkey("", shell.set.Hotkey); err != nil {

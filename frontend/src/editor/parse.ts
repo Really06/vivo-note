@@ -40,7 +40,7 @@ function parseBlock(el: Element): Node {
     return N.image.create({ ...attrs, extra });
   }
   if (tag === 'vnote-divider' && leaf) return N.divider.create({ extra: splitAttrs(el, [], []).extra });
-  return (LISTS[tag] && parseList(el)) || N.raw.create({ html: el.outerHTML });
+  return (tag === 'vnote-table' && parseTable(el)) || (LISTS[tag] && parseList(el)) || N.raw.create({ html: el.outerHTML });
 }
 
 /** 结构不符合「文字在前、子列表在后」时返回 null，由调用方整体保留。 */
@@ -66,6 +66,41 @@ function parseList(el: Element): Node | null {
       [textblock('item_text', {}, kids.slice(0, split)), ...lists]));
   }
   return items.length ? N[listType].create({ extra: splitAttrs(el, [], []).extra }, items) : null;
+}
+
+/** 只接受行列整齐、单元格里只有文字的表格，其余返回 null，整体保留为只读。 */
+function parseTable(el: Element): Node | null {
+  const rows: Node[] = [];
+  for (const tr of Array.from(el.childNodes) as Element[]) {
+    if (tr.localName !== 'table-tr') return null;
+    const cells: Node[] = [];
+    for (const td of Array.from(tr.childNodes) as Element[]) {
+      const lines = td.localName === 'table-td' && !td.hasAttribute('colspan') && !td.hasAttribute('rowspan') && parseCell(td);
+      if (!lines) return null;
+      cells.push(N.table_cell.create({ extra: splitAttrs(td, [], []).extra }, lines));
+    }
+    if (!cells.length || rows.length && rows[0].childCount !== cells.length) return null;
+    rows.push(N.table_row.create({ extra: splitAttrs(tr, [], []).extra }, cells));
+  }
+  const { attrs, extra } = splitAttrs(el, ['filename'], []);
+  return rows.length ? N.table.create({ filename: attrs.filename ?? null, extra }, rows) : null;
+}
+
+function parseCell(td: Element): Node[] | null {
+  const lines: Node[] = [];
+  let loose: ChildNode[] = [];
+  const flush = () => { if (loose.length) lines.push(textblock('cell_line', {}, loose)); loose = []; };
+  for (const n of Array.from(td.childNodes)) {
+    if (n.nodeType === 1 && (n as Element).localName === 'p') {
+      flush();
+      lines.push(textblock('cell_line', { p: true, extra: splitAttrs(n as Element, [], []).extra }, n.childNodes));
+    } else if (n.nodeType === 3 || n.nodeType === 1 && INLINE.has((n as Element).localName)) loose.push(n);
+    else return null;
+  }
+  flush();
+  if (lines.some(l => l.children.some(c => c.type === N.raw_inline))) return null;
+  if (lines.length > 1) return lines.map(l => (l.attrs.p ? l : l.type.create({ ...l.attrs, p: null }, l.content)));
+  return lines.length ? lines : [N.cell_line.create()];
 }
 
 function textblock(type: string, attrs: object, children: Iterable<ChildNode>): Node {

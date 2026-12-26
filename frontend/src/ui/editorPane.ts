@@ -1,15 +1,20 @@
-import { openLink, resUrl, type NoteDetail, type NoteItem } from '../api';
-import { createEditor, type EditorHandle } from '../editor';
-import { h } from './dom';
+import { api, openLink, resUrl, type NoteDetail, type NoteItem } from '../api';
+import { createEditor, type Command, type EditorHandle } from '../editor';
+import { tip } from '../keys';
+import { h, iconButton } from './dom';
 import { FindBar } from './findBar';
 import { fullTime, skinClass } from './format';
 import { addImage, IMAGE_TYPES } from './images';
 import type { SessionView } from './session';
-import { toast } from './toast';
+import { pickTable } from './tablePicker';
+import { attempt, toast } from './toast';
+import { Outline } from './outline';
 import { Toolbar } from './toolbar';
 import { openViewer } from './viewer';
 
-interface Callbacks { changed(): void; restore(guid: string): void }
+interface Callbacks {
+  /** 右上角按钮：底色、更多、专注模式 */
+  style(at: HTMLElement): void; more(at: HTMLElement): void; focus(): void; changed(): void; restore(guid: string): void }
 
 /** 不可编辑的原因；body=false 表示不显示正文。 */
 export function readOnlyReason(d: NoteDetail): { text: string; body: boolean } | null {
@@ -33,13 +38,18 @@ export class EditorPane implements SessionView {
   private body = h('div', { class: 'body' });
   private doc: HTMLElement;
   private scroll: HTMLElement;
-  private blank = h('p', { class: 'blank' }, '选择一条笔记，或按 Ctrl+N 新建');
+  private blank = h('p', { class: 'blank' }, '选择一条笔记，或点左侧 + 新建');
   private file = h('input', { attrs: { type: 'file', accept: IMAGE_TYPES.join(','), multiple: '', hidden: '' } });
   private images = new Map<string, string>(); // 图片文件名 → 资源 guid
   private sources = new Map<string, string>(); // 图片地址 → 资源 guid，看图时另存用
   private multi = h('div', { class: 'multi', attrs: { hidden: '' } });
   private find = new FindBar({
-    query: (q) => { this.autoFind = false; this.editor.find(q); this.revealHit(); },
+    query: (q, matchCase) => { this.autoFind = false; this.editor.find(q, false, matchCase); this.revealHit(); },
+    replace: (text, all) => {
+      const n = this.editor.replace(text, all);
+      if (all && n) toast(`已替换 ${n} 处，可用撤销恢复`);
+      this.revealHit();
+    },
     step: (d) => { this.editor.findStep(d); this.revealHit(); },
     closed: (toBody) => {
       if (toBody) this.editor.findToCursor();
@@ -49,18 +59,25 @@ export class EditorPane implements SessionView {
     },
   });
   private autoFind = false; // 查找条由列表搜索带出
+  private painting: false | 'once' | 'keep' = false;
+  private outline = new Outline(() => this.editor.outline(), (pos) => this.editor.scrollTo(pos), (open) => this.saveOutline(open));
+  private outlineBtn = tip(iconButton('outline', '目录', () => this.toggleOutline()), '目录', 'outline');
+  private fillBtn = iconButton('fill', '笔记底色', () => this.cb.style(this.fillBtn));
+  private moreBtn = iconButton('more', '更多', () => this.cb.more(this.moreBtn));
   private guid: string | null = null;
   private editable = false;
   private countQueued = false;
 
-  constructor(search: HTMLElement, private cb: Callbacks) {
-    this.toolbar = new Toolbar((cmd) => { this.editor.run(cmd); this.editor.focus(); }, () => this.file.click());
+  constructor(private cb: Callbacks) {
+    this.toolbar = new Toolbar((cmd) => { this.editor.run(cmd); this.editor.focus(); }, () => this.file.click(), (keep) => this.paint(keep), (at) => this.pickTable(at));
     this.doc = h('div', { class: 'doc' },
       this.title, h('div', { class: 'meta' }, this.count, this.time, this.saveState), this.body);
     this.scroll = h('div', { class: 'scroll', attrs: { tabindex: '-1' } }, this.doc, this.blank, this.multi);
     this.el = h('main', { class: 'editor-pane' },
-      h('div', { class: 'topbar' }, this.toolbar.el, search), this.notice,
-      h('div', { class: 'find-slot' }, this.find.el), this.scroll, this.file);
+      h('div', { class: 'topbar' }, this.toolbar.el, h('div', { class: 'top-actions' }, this.outlineBtn,
+        tip(iconButton('replace', '查找或替换', () => this.openFind(true)), '查找或替换', 'replace'), this.fillBtn, this.moreBtn,
+        tip(iconButton('focus', '专注模式', () => cb.focus()), '专注模式', 'focus'))), this.notice,
+      h('div', { class: 'find-slot' }, this.find.el), h('div', { class: 'pane-main' }, this.scroll, this.outline.el), this.file);
 
     this.editor = createEditor(this.body, {
       onChange: () => { this.queueCount(); cb.changed(); },
@@ -75,6 +92,8 @@ export class EditorPane implements SessionView {
       onPasteImage: (f) => void this.insertImages([f]),
       onOpenLink: (url) => { if (!openLink(url)) toast('不支持打开此链接'); },
       onFind: (s) => this.find.setState(s),
+      onLimit: (m) => toast(m),
+      newTable: async () => (await api.addTable(this.guid!)).name,
     });
 
     this.body.addEventListener('dblclick', (e) => {
@@ -104,7 +123,15 @@ export class EditorPane implements SessionView {
       e.preventDefault();
       this.editor.focus();
     });
+    // 等浏览器更新完选区再套用
+    this.body.addEventListener('mouseup', () => setTimeout(() => {
+      if (!this.painting || !this.editor.selectedText()) return;
+      this.run({ type: 'pasteFormat' });
+      if (this.painting !== 'keep') this.stopPaint();
+    }));
+    this.body.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.painting) { this.stopPaint(); e.stopPropagation(); } });
     this.clear();
+    if (localStorage.getItem('outline') === '1') this.toggleOutline(true);
   }
 
   getTitle(): string { return this.title.value; }
@@ -113,6 +140,7 @@ export class EditorPane implements SessionView {
 
   render(d: NoteDetail, keepScroll: boolean): boolean {
     const top = keepScroll ? this.scroll.scrollTop : 0;
+    this.stopPaint();
     let reason = readOnlyReason(d);
     if (!keepScroll || reason?.body === false) this.find.close(); // 同一笔记重新载入时保留查找
     this.images = new Map((d.resources ?? []).map((r) => [r.name, r.guid]));
@@ -140,6 +168,9 @@ export class EditorPane implements SessionView {
     this.updateMeta(d);
     this.updateCount();
     this.scroll.scrollTop = top;
+    this.outline.refresh();
+    this.fillBtn.disabled = d.trashed || d.encrypted;
+    this.moreBtn.disabled = false;
     return this.editable;
   }
 
@@ -156,9 +187,46 @@ export class EditorPane implements SessionView {
     this.doc.hidden = this.multi.hidden = true;
     this.blank.hidden = false;
     this.toolbar.setEnabled(false);
+    this.outline.refresh();
+    this.fillBtn.disabled = this.moreBtn.disabled = true;
     this.setNotice('', null);
     this.el.className = 'editor-pane';
   }
+
+  /** 格式刷：单击套用一次，双击（keep）连续使用，再点一次或按 Esc 结束。 */
+  private paint(keep: boolean): void {
+    if (keep) this.painting = 'keep';
+    else if (this.painting) { this.stopPaint(); return; }
+    else { this.run({ type: 'copyFormat' }); this.painting = 'once'; }
+    this.toolbar.setPainting(true);
+    this.body.classList.add('painting');
+  }
+  private stopPaint(): void {
+    if (!this.painting) return;
+    this.painting = false;
+    this.toolbar.setPainting(false);
+    this.body.classList.remove('painting');
+  }
+
+  toggleOutline(open = !this.outline.isOpen): void { this.outline.toggle(open); this.saveOutline(open); }
+  private saveOutline(open: boolean): void {
+    this.outlineBtn.setAttribute('aria-pressed', String(open));
+    localStorage.setItem('outline', open ? '1' : '0');
+  }
+
+  run(cmd: Command): void { this.editor.run(cmd); }
+  textLength(): number { return this.editor.textLength(); }
+  /** 选好大小后插入表格。 */
+  pickTable(at: HTMLElement): void {
+    const guid = this.guid;
+    if (!guid || !this.editable || this.editor.state().inTable) return;
+    pickTable(at, (rows, cols) => void attempt('插入表格', async () => {
+      const { name } = await api.addTable(guid);
+      if (this.guid === guid && this.editable) this.editor.run({ type: 'insertTable', rows, cols, filename: name });
+    }));
+  }
+  get tableButton(): HTMLElement { return this.toolbar.el.querySelector('[data-action="table"]')!; }
+  pickImage(): void { if (this.editable) this.file.click(); }
 
   setGuid(guid: string): void { this.guid = guid; }
   get scrollTop(): number { return Math.round(this.scroll.scrollTop); }
@@ -175,11 +243,12 @@ export class EditorPane implements SessionView {
   }
 
   /** 打开查找条；正文里选中了一小段文字时用它作关键词。 */
-  openFind(): void {
+  openFind(replace = false): void {
     if (!this.guid || this.body.hidden) return;
     const selected = this.body.contains(document.activeElement) ? this.editor.selectedText() : '';
     const q = selected && selected.length <= 60 && !selected.includes('\n') ? selected : this.find.query;
     this.autoFind = false;
+    this.find.showReplace(replace && this.editable);
     this.find.open(q, true);
     this.editor.find(q);
     this.revealHit();
@@ -189,6 +258,7 @@ export class EditorPane implements SessionView {
   showSearch(q: string): void {
     if (!q) { if (this.autoFind) this.find.close(); return; }
     if (!this.guid || this.body.hidden || (this.find.isOpen && this.find.query === q)) return;
+    this.find.showReplace(false);
     this.find.open(q, false);
     this.editor.find(q, true);
     this.autoFind = true;
@@ -229,7 +299,7 @@ export class EditorPane implements SessionView {
   private queueCount(): void {
     if (this.countQueued) return;
     this.countQueued = true;
-    setTimeout(() => { this.countQueued = false; this.updateCount(); }, 200);
+    setTimeout(() => { this.countQueued = false; this.updateCount(); this.outline.refresh(); }, 200);
   }
   private updateCount(): void { this.count.textContent = `字数:${this.editor.textLength()}`; }
 }

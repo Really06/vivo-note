@@ -9,13 +9,13 @@ interface Hit { from: number; to: number }
 interface Found { hits: Hit[]; index: number; deco: DecorationSet }
 /** index 从 0 起，没有命中时为 -1。 */
 export interface FindState { query: string; total: number; index: number }
-type Meta = { type: 'query'; query: string; first: boolean } | { type: 'step'; delta: number } | { type: 'refresh' };
+type Meta = { type: 'query'; query: string; first: boolean; matchCase: boolean } | { type: 'step'; delta: number } | { type: 'refresh' };
 
 const key = new PluginKey<Found>('find');
 const NONE: Found = { hits: [], index: -1, deco: DecorationSet.empty };
 
 /** 一个文字块内的命中，位置相对块内容开头。文字被加粗等拆开、夹有不可见节点时仍算连续。 */
-function hitsInBlock(block: Node, query: string): Hit[] {
+function hitsInBlock(block: Node, query: string, matchCase: boolean): Hit[] {
   let text = '';
   const parts: { at: number; pos: number }[] = []; // 文字下标 → 块内位置
   block.forEach((n, pos) => {
@@ -23,7 +23,7 @@ function hitsInBlock(block: Node, query: string): Hit[] {
     parts.push({ at: text.length, pos });
     text += n.isText ? n.text! : '\ufffc'; // 换行、图标等不能与文字相连
   });
-  const found = findAll(text, query);
+  const found = findAll(text, query, matchCase);
   if (!found.length) return [];
   const toPos = (i: number) => {
     let p = parts.length - 1;
@@ -35,6 +35,7 @@ function hitsInBlock(block: Node, query: string): Hit[] {
 
 export function createFind() {
   let query = '';
+  let matchCase = false;
   let lastIndex = 0; // 重新载入同一笔记时停在原来的第几处
   let cache = new WeakMap<Node, Hit[]>(); // 节点不可变，没改过的段落不必重找
 
@@ -44,7 +45,7 @@ export function createFind() {
     doc.descendants((n, pos) => {
       if (!n.isTextblock) return true;
       let inner = cache.get(n);
-      if (!inner) cache.set(n, inner = hitsInBlock(n, query));
+      if (!inner) cache.set(n, inner = hitsInBlock(n, query, matchCase));
       for (const x of inner) hits.push({ from: pos + 1 + x.from, to: pos + 1 + x.to });
       return false;
     });
@@ -69,7 +70,7 @@ export function createFind() {
         const meta = tr.getMeta(key) as Meta | undefined;
         if (meta?.type === 'query') {
           const start = meta.first ? 0 : old.hits[old.index]?.from ?? state.selection.from;
-          if (meta.query !== query) { query = meta.query; cache = new WeakMap(); }
+          if (meta.query !== query || meta.matchCase !== matchCase) { ({ query, matchCase } = meta); cache = new WeakMap(); }
           const hits = search(state.doc);
           return make(state.doc, hits, at(hits, start));
         }
@@ -110,7 +111,23 @@ export function createFind() {
       return { query, total: f.hits.length, index: f.index };
     },
     /** first：从头开始；否则从当前一处或光标处往后找。 */
-    query: (view: EditorView, q: string, first: boolean) => send(view, { type: 'query', query: q, first }),
+    query: (view: EditorView, q: string, first: boolean, exact = matchCase) => send(view, { type: 'query', query: q, first, matchCase: exact }),
+    /** 替换当前一处（all 为全部），新文字沿用原处开头的格式。返回替换了几处；之后停在下一处。 */
+    replace: (view: EditorView, text: string, all: boolean): number => {
+      const f = key.getState(view.state);
+      if (!f?.hits.length || !view.editable) return 0;
+      const picked = all ? f.hits : [f.hits[f.index]];
+      const tr = view.state.tr;
+      for (const { from, to } of [...picked].reverse()) { // 从后往前，前面的位置不受影响
+        const marks = view.state.doc.nodeAt(from)?.marks ?? [];
+        if (text) tr.replaceWith(from, to, schema.text(text, marks));
+        else tr.delete(from, to);
+      }
+      if (!all) tr.setSelection(TextSelection.near(tr.doc.resolve(picked[0].from + text.length)));
+      const before = view.state.doc;
+      view.dispatch(tr.scrollIntoView());
+      return view.state.doc === before ? 0 : picked.length; // 单元格字数超限时整次替换不生效
+    },
     step: (view: EditorView, delta: number) => send(view, { type: 'step', delta }),
     /** 把光标放到当前一处之后，便于关闭查找后接着编辑。 */
     moveCursor: (view: EditorView) => {

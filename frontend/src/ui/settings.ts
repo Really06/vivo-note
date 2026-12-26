@@ -1,19 +1,25 @@
 // 设置页：盖在主卡片上，左侧分类，右侧内容。改动立即生效，失败时恢复原值并提示。
 import { api, on, type Settings, type State } from '../api';
+import { keymapGroups } from './keysPanel';
+import { DEFAULT_KEYMAP, lookup, type Keymap } from '../keys';
 import { setTheme } from '../theme';
 import { h, icon, iconButton, type IconName } from './dom';
+import { button, group, row, size } from './form';
+import { McpPanel } from './mcpPanel';
 import './settings.css';
 import { attempt, toast } from './toast';
 
-interface Callbacks { login(): void; logout(): void; closed(): void }
+interface Callbacks { login(): void; logout(): void; closed(): void; keymap(m: Keymap): void }
 
 const LIGHT: [string, number][] = [['立即', 0], ['1 分钟', 1], ['5 分钟', 5], ['15 分钟', 15], ['30 分钟', 30], ['从不', -1]];
 const THEMES: [string, Settings['theme']][] = [['跟随系统', 'system'], ['浅色', 'light'], ['深色', 'dark']];
-const ZOOMS = [80, 90, 100, 110, 125, 150];
+const CLOSE: [string, Settings['closeAction']][] = [['留在托盘', 'tray'], ['直接退出', 'exit']];
+const ZOOMS = [80, 90, 100, 110, 125, 150, 175, 200];
+// 固定按键，不能修改
 const KEYS: [string, string][] = [
-  ['新建笔记', 'Ctrl+N'], ['在笔记内查找', 'Ctrl+F'], ['搜索全部笔记', 'Ctrl+Shift+F'], ['立即保存', 'Ctrl+S'], ['打开设置', 'Ctrl+,'],
-  ['撤销 / 重做', 'Ctrl+Z / Ctrl+Y'], ['加粗 / 斜体 / 下划线', 'Ctrl+B / I / U'], ['增加 / 减少缩进', 'Tab / Shift+Tab'],
+  ['缩进 / 取消缩进', 'Tab / Shift+Tab'], ['缩放界面', 'Ctrl+滚轮'], ['打开链接', 'Ctrl+单击'],
   ['删除选中的笔记（焦点在列表）', 'Delete'], ['切换笔记（焦点在列表）', '↑ / ↓'], ['多选笔记', 'Ctrl+单击 / Shift+单击'],
+  ['快速输入待办 / 列表（行首）', '[] / - / 1. 加空格'],
 ];
 
 export class SettingsPage {
@@ -25,11 +31,14 @@ export class SettingsPage {
   private tab = 0;
   private exportNote = h('span', { class: 'set-hint' });
   private exporting = false;
+  private saving = 0;
+  private mcp = new McpPanel(() => { if (this.isOpen && this.tabs[this.tab].name === 'MCP') this.redraw(); });
   private readonly tabs: { name: string; icon: IconName; render(): (Node | false)[] }[] = [
     { name: '通用', icon: 'gear', render: () => this.general() },
     { name: '外观', icon: 'palette', render: () => this.look() },
     { name: '快捷键', icon: 'keyboard', render: () => this.keys() },
     { name: '数据', icon: 'database', render: () => this.data() },
+    { name: 'MCP', icon: 'plug', render: () => this.mcp.render() },
     { name: '账号', icon: 'user', render: () => this.account() },
     { name: '关于', icon: 'info', render: () => this.about() },
   ];
@@ -50,10 +59,27 @@ export class SettingsPage {
 
   async open(): Promise<void> {
     if (this.isOpen) return;
-    if (!await attempt('读取设置', async () => { this.value = await api.getSettings(); })) return;
+    if (!await attempt('读取设置', () => this.load())) return;
     this.el.hidden = false;
-    this.render();
+    this.enter();
     (this.nav.children[this.tab] as HTMLElement).focus();
+  }
+
+  /** 读取设置并应用主题和快捷键；启动时也会调用。 */
+  async load(): Promise<void> {
+    this.value = await api.getSettings();
+    this.value.keymap = { ...DEFAULT_KEYMAP, ...this.value.keymap, overrides: this.value.keymap?.overrides ?? {} };
+    setTheme(this.value.theme);
+    this.cb.keymap(this.value.keymap);
+  }
+
+  /** 调整界面缩放：1 放大，-1 缩小，0 恢复 100%。 */
+  async zoom(delta: 1 | -1 | 0): Promise<void> {
+    if (!this.value) await this.load();
+    const now = this.value!.zoom;
+    const next = !delta ? 100 : delta > 0 ? ZOOMS.find((z) => z > now) : ZOOMS.findLast((z) => z < now);
+    if (next && next !== now) await this.save({ zoom: next });
+    toast(`界面缩放 ${this.value!.zoom}%`);
   }
 
   close(): void {
@@ -68,9 +94,15 @@ export class SettingsPage {
     if (changed && this.isOpen && this.tabs[this.tab].name === '账号') this.render();
   }
 
+  /** 打开或切换分类。 */
+  private enter(): void {
+    this.render();
+    if (this.tabs[this.tab].name === 'MCP') void this.mcp.load();
+  }
+
   private render(): void {
     this.nav.replaceChildren(...this.tabs.map((t, i) => {
-      const b = h('button', { class: i === this.tab ? 'set-tab active' : 'set-tab', attrs: { type: 'button' }, on: { click: () => { this.tab = i; this.render(); (this.nav.children[i] as HTMLElement).focus(); } } },
+      const b = h('button', { class: i === this.tab ? 'set-tab active' : 'set-tab', attrs: { type: 'button' }, on: { click: () => { this.tab = i; this.enter(); (this.nav.children[i] as HTMLElement).focus(); } } },
         icon(t.icon), t.name);
       if (i === this.tab) b.setAttribute('aria-current', 'page');
       return b;
@@ -81,19 +113,27 @@ export class SettingsPage {
 
   private async save(patch: Partial<Settings>): Promise<void> {
     const before = this.value!;
-    this.value = { ...before, ...patch };
-    if (patch.theme) setTheme(patch.theme); // 先切换，避免等待
-    if (!await attempt('保存设置', async () => { this.value = await api.saveSettings(this.value!); })) {
-      this.value = before;
-      if (patch.theme) setTheme(before.theme);
-    }
-    if (this.isOpen) {
-      const focus = (document.activeElement as HTMLElement | null)?.dataset.key;
-      const top = this.body.scrollTop;
-      this.render();
-      this.body.scrollTop = top;
-      if (focus) this.body.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus();
-    }
+    const apply = (v: Settings) => {
+      this.value = v;
+      if (patch.theme) setTheme(v.theme);
+      if (patch.keymap) this.cb.keymap(v.keymap);
+      if (this.isOpen) this.redraw();
+    };
+    // 先更新界面再保存；期间又有新的改动时，以最后一次的结果为准
+    const seq = ++this.saving;
+    apply({ ...before, ...patch });
+    let done = before;
+    const ok = await attempt('保存设置', async () => { done = await api.saveSettings(this.value!); });
+    if (seq === this.saving) apply(ok ? done : before);
+  }
+
+  /** 重画当前分类，保留焦点和滚动位置。 */
+  private redraw(): void {
+    const focus = (document.activeElement as HTMLElement | null)?.dataset.key;
+    const top = this.body.scrollTop;
+    this.render();
+    this.body.scrollTop = top;
+    if (focus) this.body.querySelector<HTMLElement>(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
 
   // —— 各分类 ——
@@ -105,7 +145,9 @@ export class SettingsPage {
         v.autostart && row('启动后留在托盘', '开机启动时不弹出窗口', this.toggle('startHidden'))),
       group('窗口',
         row('记住窗口大小和位置', '', this.toggle('rememberWindow')),
-        row('关闭窗口后进入轻量模式', '进入后释放界面占用的内存，只保留托盘和后台同步；再次打开会回到原来的位置',
+        row('关闭窗口时', v.closeAction === 'exit' ? '保存内容后完全退出，不再同步；外部 MCP 也无法使用' : '继续在后台同步，点托盘图标或按快捷键重新打开',
+          this.segment('closeAction', CLOSE, v.closeAction, (x) => ({ closeAction: x }))),
+        v.closeAction !== 'exit' && row('留在托盘多久后进入轻量模式', '进入后释放界面占用的内存，只保留托盘和后台同步；再次打开会回到原来的位置',
           this.select('lightAfterMinutes', LIGHT, v.lightAfterMinutes, (x) => ({ lightAfterMinutes: x })))),
       group('快捷方式', row('桌面快捷方式', '在桌面创建「原子笔记」图标', button('创建', () => void attempt('创建快捷方式', async () => {
         await api.createShortcut();
@@ -126,7 +168,8 @@ export class SettingsPage {
     return [
       group('全局快捷键', row('显示或隐藏窗口', '在任何程序中都有效', this.recorder(hotkey),
         hotkey ? button('停用', () => void this.save({ hotkey: '' })) : null)),
-      group('程序内', ...KEYS.map(([name, keys]) => row(name, '', h('kbd', {}, keys)))),
+      ...keymapGroups(this.value!.keymap, hotkey, (keymap) => void this.save({ keymap })),
+      group('固定按键', ...KEYS.map(([name, keys]) => row(name, '', h('kbd', {}, keys)))),
     ];
   }
 
@@ -215,6 +258,8 @@ export class SettingsPage {
       if (e.key === 'Escape') { stop(); return; }
       const combo = accelerator(e);
       if (!combo) return;
+      const used = lookup(this.value!.keymap).get(combo);
+      if (used) { toast(`${combo} 已用于「${used.name}」，请换一个`); return; }
       stop();
       if (combo !== this.value!.hotkey) void this.save({ hotkey: combo });
     });
@@ -232,17 +277,3 @@ export function accelerator(e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKey'
   if (!e.ctrlKey && !e.altKey && !e.metaKey && !m![3]) return '';
   return [...mods, key].join('+');
 }
-
-const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(n / 1024, 0).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
-
-const group = (title: string, ...rows: (Node | false)[]) =>
-  h('section', { class: 'set-group' }, title && h('h3', {}, title), h('div', { class: 'set-card' }, ...rows));
-
-function row(name: string, hint: string | Node, ...controls: (Node | null)[]): HTMLElement {
-  return h('div', { class: 'set-row' },
-    h('div', { class: 'set-label' }, h('span', {}, name), typeof hint === 'string' ? hint && h('span', { class: 'set-hint' }, hint) : hint),
-    ...controls);
-}
-
-const button = (label: string, run: () => void, kind = '', key = '') =>
-  h('button', { class: `dialog-btn ${kind}`, attrs: { type: 'button', ...(key && { 'data-key': key }) }, on: { click: run } }, label);

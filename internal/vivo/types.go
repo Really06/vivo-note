@@ -97,6 +97,7 @@ type Resource struct {
 	Category     int    `json:"category"`
 	Sort         int    `json:"sort"`
 	FileID       string `json:"fileID,omitempty"`
+	ClientType   string `json:"clientType,omitempty"` // 只有新建表格时提交 "table"
 	CreateTime   int64  `json:"createTime"`
 	UpdateTime   int64  `json:"updateTime"`
 	Deleted      int    `json:"deleted"`

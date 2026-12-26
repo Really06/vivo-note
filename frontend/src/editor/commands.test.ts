@@ -156,8 +156,31 @@ describe('文字格式', () => {
   });
   it('撤销重做', () => {
     const x = b('<p>a</p>').at('a').run({ type: 'todo' });
-    expect(x.key('z', { ctrlKey: true }).html).toBe('<p>a</p>');
-    expect(x.key('y', { ctrlKey: true }).html).toBe(todo(['a']));
+    expect(x.run({ type: 'undo' }).html).toBe('<p>a</p>');
+    expect(x.run({ type: 'redo' }).html).toBe(todo(['a']));
+  });
+});
+
+describe('官方快捷键对应的命令', () => {
+  it('字母编号：新建、与数字互转、取消', () => {
+    const x = b('<p>a</p>').at('a').run({ type: 'letter' });
+    expect(x.html).toBe('<ol style="list-style-type: lower-alpha;"><li>a</li></ol>');
+    expect(x.run({ type: 'letter' }).html).toBe('<p>a</p>');
+    expect(b('<ol style="list-style-type: decimal;"><li>a</li><li>b</li></ol>').at('b').run({ type: 'letter' }).html).toBe('<ol style="list-style-type: lower-alpha;"><li>a</li><li>b</li></ol>');
+  });
+  it('分割线样式', () => {
+    expect(b('<p>a</p>').at('a').run({ type: 'divider', style: 'smile' }).html).toContain('<vnote-divider vcolor="black" type="smile" size="1"></vnote-divider>');
+  });
+  it('勾选当前待办，选中多项时一起切换', () => {
+    const x = b(todo(['a'], ['b'])).at('a').run({ type: 'toggleDone' });
+    expect(x.html).toBe(todo(['a', true], ['b']));
+    expect(x.run({ type: 'toggleDone' }).html).toBe(todo(['a'], ['b']));
+    expect(b('<p>a</p>').at('a').run({ type: 'toggleDone' }).html).toBe('<p>a</p>');
+  });
+  it('高亮切换', () => {
+    const x = b(`<p>${S16('a')}</p>`).at('a', false, 'a').run({ type: 'toggleHighlight' });
+    expect(x.html).toContain('<vnote-mark vcolor="yellow" type="1">');
+    expect(x.run({ type: 'toggleHighlight' }).html).toBe(`<p>${S16('a')}</p>`);
   });
 });
 

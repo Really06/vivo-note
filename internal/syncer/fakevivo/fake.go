@@ -318,6 +318,8 @@ func apply(n *note, p vivo.NotePatch) {
 			n.content = v.(string)
 		case "contentDigest":
 			n.ContentDigest = v.(string)
+		case "bgColor":
+			n.BgColor = vivo.FlexStr(fmt.Sprint(v))
 		case "stickTop":
 			n.StickTop = v.(int)
 		case "stickTopTime":

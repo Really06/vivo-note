@@ -192,3 +192,64 @@ func writeFile(p string, data []byte, t time.Time) error {
 	_ = os.Chtimes(p, t, t)
 	return nil
 }
+
+// ExportNote 把一条笔记导出为 Markdown（md）或纯文本（txt）文件。Markdown 的图片放在同名的「.assets」目录里。
+func ExportNote(ctx context.Context, s *Service, guid, file, format string) error {
+	n, err := s.st.Note(guid)
+	if err != nil {
+		return err
+	}
+	if n.Encrypt != 0 || !n.Ready {
+		return errors.New("这条笔记无法导出")
+	}
+	title := strings.TrimSpace(n.Title)
+	if format == "txt" {
+		text := n.Plain
+		if title != "" {
+			text = title + "\n\n" + text
+		}
+		return writeFile(file, []byte(strings.ReplaceAll(text, "\n", "\r\n")+"\r\n"), time.UnixMilli(n.UpdateTime))
+	}
+	rs, err := s.st.NoteResources(n)
+	if err != nil {
+		return err
+	}
+	assets := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)) + ".assets"
+	used := map[string]bool{}
+	body := notemd.ToMarkdown(n.Content, notemd.Options{Image: func(filename, guid string) string {
+		for _, r := range rs {
+			if r.Name != filename && (guid == "" || r.GUID != guid) {
+				continue
+			}
+			data, err := s.res.load(ctx, &r, false)
+			if err != nil {
+				log.Printf("导出：附件 %s 读取失败 (%T)", r.GUID, err)
+				return ""
+			}
+			name := unique(used, safeName(r.Name, r.GUID), "")
+			if err := writeFile(filepath.Join(filepath.Dir(file), assets, name), data, time.UnixMilli(r.CreateTime)); err != nil {
+				log.Println("导出：写入附件失败:", err)
+				return ""
+			}
+			return pathEscaper.Replace(assets + "/" + name)
+		}
+		return ""
+	}})
+	if title != "" {
+		body = "# " + title + "\n\n" + body
+	}
+	return writeFile(file, []byte(body), time.UnixMilli(n.UpdateTime))
+}
+
+// ExportName 返回导出单条笔记时建议的文件名（不含扩展名）。
+func ExportName(s *Service, guid string) string {
+	n, err := s.st.Note(guid)
+	if err != nil {
+		return "笔记"
+	}
+	title := strings.TrimSpace(n.Title)
+	if title == "" {
+		title, _, _ = strings.Cut(strings.TrimSpace(n.Digest), "\n")
+	}
+	return safeName(title, "笔记")
+}

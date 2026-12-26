@@ -276,6 +276,12 @@ func TestPushEdit(t *testing.T) {
 		t.Errorf("置顶/移动未推送 %+v", n)
 	}
 	v.settled()
+	v.check(v.st.SetBgColor(g(1), "103"))
+	v.sync()
+	if n, _, _ := v.srv.Get(g(1)); n.BgColor != "103" {
+		t.Errorf("底色未推送 %+v", n)
+	}
+	v.settled()
 	v.srv.PutResource(vivo.Resource{GUID: g(500), NoteGUID: g(1)}) // 级联使序号不连续
 	v.sync()
 	v.check(v.st.Trash(g(1)))
@@ -788,3 +794,22 @@ func TestStopTimeout(t *testing.T) {
 type hang struct{ *fakevivo.Server }
 
 func (hang) UpdateCount(ctx context.Context) (int64, error) { <-ctx.Done(); return 0, ctx.Err() }
+
+// 新表格：资源记录与正文在同一次提交，不走文件上传。
+func TestTable(t *testing.T) {
+	v := newEnv(t)
+	v.srv.Put(g(1), "", "<p>一</p>")
+	v.sync()
+	v.check(v.st.AddTable(g(1), g(60), "TABLE_1_guid(x)"))
+	v.save(g(1), nil, p(`<p>一</p><vnote-table filename="TABLE_1_guid(x)"><table-tr><table-td>a</table-td></table-tr></vnote-table>`))
+	pushes := v.srv.CallCount("push")
+	v.sync()
+	if v.srv.CallCount("upload") != 0 || v.srv.CallCount("push") != pushes+1 {
+		t.Error("应只提交一次且不上传文件")
+	}
+	r := v.srv.Resource(g(60))
+	if r == nil || r.Category != 9 || r.ResType != 2 || r.ResourceKey != g(60) || r.DomainAddr != "table" || r.Mime != "table" || r.ClientType != "table" || r.NoteGUID != g(1) {
+		t.Errorf("%+v", r)
+	}
+	v.settled()
+}

@@ -43,7 +43,7 @@ func decodeObj(raw []byte, dst any) error {
 				return fmt.Errorf("字段 %s 不是数字", name)
 			}
 			f.SetFloat(n)
-		}
+		} // 列表字段由调用方用 decodeList 另行解码，这里跳过
 	}
 	return nil
 }

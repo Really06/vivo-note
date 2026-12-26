@@ -7,6 +7,7 @@ import type { Attrs, Mark, MarkType, Node, ResolvedPos } from 'prosemirror-model
 import { NodeSelection, Plugin, TextSelection, type Command as PMCommand, type EditorState, type Transaction } from 'prosemirror-state';
 import { editLines, indentLines, setHeading, toParagraph, toggleList, type ListKind } from './lines';
 import { DEFAULT_SIZE, emptyMarks, marksJSON, schema, sizeMark } from './schema';
+import { outsideTable } from './table';
 import type { Command } from './index';
 
 const { nodes: N, marks: M } = schema;
@@ -98,6 +99,20 @@ export const insertBlock = (block: Node) => command(tr => {
 
 const list = (kind: ListKind) => command(tr => toggleList(tr, kind));
 
+/** 字母编号：已经是字母编号则取消，数字编号则改成字母。 */
+const letterList: PMCommand = (state, dispatch) => command(tr => {
+  const lists = () => {
+    const out: [number, Node][] = [];
+    tr.doc.nodesBetween(tr.selection.from, tr.selection.to, (n, pos) => { if (n.type === N.ordered_list) out.push([pos, n]); });
+    return out;
+  };
+  const isLetter = (n: Node) => n.attrs.extra?.style['list-style-type'] === 'lower-alpha';
+  const now = lists();
+  if (!now.length || now.every(([, n]) => isLetter(n))) toggleList(tr, 'ordered');
+  for (const [pos, n] of lists()) tr.setNodeAttribute(pos, 'extra', { attrs: n.attrs.extra?.attrs ?? {}, style: { ...n.attrs.extra?.style, 'list-style-type': 'lower-alpha' } });
+  return tr.docChanged;
+})(state, dispatch);
+
 const leaveList = command(tr => {
   const depth = itemDepth(tr.selection.$from);
   if (!depth) return false;
@@ -147,7 +162,58 @@ const backspace: PMCommand = (state, dispatch) => {
   return false;
 };
 
+// —— 格式刷 ——
+const FORMAT_MARKS = [M.strong, M.em, M.underline, M.strike, M.color, M.highlight, M.font_size];
+export interface Format { marks: Mark[]; block: { htype: string | null; align: string } | null }
+
+/** 取光标处的文字格式；在普通段落中还包括标题级别和对齐。 */
+export function readFormat(state: EditorState): Format {
+  const p = state.selection.$from.parent;
+  return {
+    marks: activeMarks(state).filter(m => FORMAT_MARKS.includes(m.type)),
+    block: p.type === N.paragraph ? { htype: p.attrs.htype, align: p.attrs.align ?? 'left' } : null,
+  };
+}
+
+/** 把格式套到选区；没有选区时套到当前行。 */
+export const applyFormat = (f: Format) => outsideTable(command((tr, state) => {
+  const { $from, empty } = state.selection;
+  if (!$from.parent.isTextblock && empty) return false;
+  if (f.block) editLines(tr, lines => {
+    for (const l of lines) if (l.selected && !l.path.length) {
+      if ((l.attrs.htype ?? null) !== f.block!.htype) setHeading(l, (Number(f.block!.htype?.[1]) || 0) as 0 | 1 | 2 | 3);
+      l.attrs = { ...l.attrs, align: f.block!.align };
+    }
+    return true;
+  });
+  let { from, to } = tr.selection;
+  if (empty) { const $p = tr.doc.resolve(from); from = $p.start(); to = $p.end(); }
+  for (const t of FORMAT_MARKS) tr.removeMark(from, to, t);
+  for (const m of f.marks) tr.addMark(from, to, m);
+  if (empty) tr.setStoredMarks(f.marks);
+  return true;
+}));
+
+/** 勾选选中的待办；全部已勾选时改为取消。 */
+const toggleDone = command((tr, state) => {
+  const items: [number, boolean][] = [];
+  const { from, to } = state.selection;
+  state.doc.nodesBetween(from, to, (n, pos) => {
+    if (n.type === N.todo_item && from <= pos + 1 + n.child(0).nodeSize) items.push([pos, n.attrs.done === 'true']);
+  });
+  const done = items.some(([, d]) => !d);
+  for (const [pos] of items) tr.setNodeAttribute(pos, 'done', String(done));
+  return items.length > 0;
+});
+
+const toggleHighlight: PMCommand = (state, dispatch) =>
+  toCommand({ type: 'highlight', value: activeMarks(state).some(m => m.type === M.highlight) ? null : 'yellow' })(state, dispatch);
+
 export function toCommand(cmd: Command): PMCommand {
+  return cmd.type === 'undo' || cmd.type === 'redo' ? build(cmd) : outsideTable(build(cmd));
+}
+
+function build(cmd: Command): PMCommand {
   switch (cmd.type) {
     case 'undo': return undo;
     case 'redo': return redo;
@@ -156,14 +222,19 @@ export function toCommand(cmd: Command): PMCommand {
     case 'underline': return toggleMark(M.underline);
     case 'strike': return toggleMark(M.strike);
     case 'bullet': case 'ordered': case 'todo': return list(cmd.type);
-    case 'divider': return insertBlock(N.divider.create({ extra: { attrs: { vcolor: 'black', type: 'line', size: '1' }, style: {} } }));
+    case 'letter': return letterList;
+    case 'divider': return insertBlock(N.divider.create({ extra: { attrs: { vcolor: 'black', type: cmd.style ?? 'line', size: '1' }, style: {} } }));
     case 'clearFormat': return clearFormat;
+    case 'toggleDone': return toggleDone;
+    case 'toggleHighlight': return toggleHighlight;
+    case 'copyFormat': case 'pasteFormat': return () => false; // 需要记住格式，由 index.ts 处理
     case 'heading': return heading(cmd.level);
     case 'align': return align(cmd.value);
     case 'indent': return command(tr => indentLines(tr, cmd.delta));
     case 'fontSize': return setMark(M.font_size, { size: `${cmd.px}px` });
     case 'color': return setMark(M.color, cmd.value ? { vcolor: cmd.value } : null);
     case 'highlight': return setMark(M.highlight, cmd.value ? { vcolor: cmd.value, extra: { attrs: { type: '1' }, style: {} } } : null);
+    default: return () => false; // 表格命令见 table.ts
   }
 }
 
@@ -193,8 +264,7 @@ export function editingPlugins(): Plugin[] {
       listRule(/^[-*]\s$/, 'bullet'), listRule(/^1[.、]\s$/, 'ordered'), listRule(/^(?:\[ ?\]|【】)\s$/, 'todo'),
     ] }),
     keymap({
-      'Mod-z': always(undo), 'Mod-y': always(redo), 'Mod-Shift-z': always(redo),
-      'Mod-b': run({ type: 'bold' }), 'Mod-i': run({ type: 'italic' }), 'Mod-u': run({ type: 'underline' }),
+      // 带 Ctrl/Alt 的快捷键可由用户修改，统一在 main.ts 按 keys.ts 分派
       Tab: always(run({ type: 'indent', delta: 1 })), 'Shift-Tab': always(run({ type: 'indent', delta: -1 })),
       Enter: enterKey, 'Shift-Enter': enterKey,
       Backspace: chainCommands(undoInputRule, backspace),

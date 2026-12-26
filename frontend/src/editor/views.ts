@@ -1,4 +1,4 @@
-// 需要资源地址或读取原始 HTML 才能显示的节点：图片与只读表格。
+// 需要资源地址或读取原始 HTML 才能显示的节点：图片与结构特殊、只能查看的表格。
 import { DOMSerializer, type Node } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import type { EditorView, NodeView } from 'prosemirror-view';
@@ -34,7 +34,7 @@ function imageDOM(guid: string, filename: string | null, resUrl: ResUrl): HTMLEl
 function tableDOM(el: Element, resUrl: ResUrl): HTMLElement {
   const box = document.createElement('div');
   box.className = 'vn-table';
-  box.title = '表格暂时只能查看';
+  box.title = '此表格的结构较特殊，只能查看';
   const body = box.appendChild(document.createElement('table')).appendChild(document.createElement('tbody'));
   const out = DOMSerializer.fromSchema(schema);
   for (const row of Array.from(el.children)) {
@@ -95,7 +95,7 @@ export function mousePlugin(onOpenLink: (url: string) => void): Plugin {
             return true;
           }
           const { doc, tr } = view.state, last = view.dom.lastElementChild;
-          if (target === view.dom && view.editable && doc.lastChild!.isAtom && last && e.clientY > last.getBoundingClientRect().bottom)
+          if (target === view.dom && view.editable && (doc.lastChild!.isAtom || doc.lastChild!.type === schema.nodes.table) && last && e.clientY > last.getBoundingClientRect().bottom)
             view.dispatch(tr.insert(doc.content.size, schema.nodes.paragraph.create({ align: 'left' })));
           return false;
         },

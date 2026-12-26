@@ -159,6 +159,25 @@ func (s *Store) AddImage(noteGUID, guid, name, mime string, size int64) error {
 	})
 }
 
+// AddTable 登记一张新表格。表格文字就在正文里，这条记录没有对应的文件，随正文一起提交。
+func (s *Store) AddTable(noteGUID, guid, name string) error {
+	return s.tx(func(tx *sql.Tx) error {
+		n, err := getNote(tx, noteGUID)
+		if err != nil {
+			return err
+		}
+		if n.Type != 1 || n.Encrypt != 0 {
+			return ErrReadOnly
+		}
+		t := now()
+		return putResource(tx, &Resource{Blob: guid, Resource: vivo.Resource{GUID: guid, NoteGUID: noteGUID, Name: name, Mime: "table",
+			ResourceKey: guid, DomainAddr: "table", FileID: "table", ResType: 2, Category: CategoryTable, CreateTime: t, UpdateTime: t, Deleted: vivo.DeletedNormal}})
+	})
+}
+
+// CategoryTable 是表格资源的类别。
+const CategoryTable = 9
+
 // UnsentResources 返回笔记正文引用的、还没有提交到服务端的附件。
 func (s *Store) UnsentResources(n *Note) ([]Resource, error) {
 	rs, err := referenced(s.db, n.GUID, n.Content)

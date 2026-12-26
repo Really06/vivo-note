@@ -239,6 +239,15 @@ func (s *Service) MoveNote(guid, notebookGUID string) error {
 	return s.changed(s.st.Move(guid, notebookGUID))
 }
 
+var bgColors = map[string]bool{"101": true, "102": true, "103": true, "104": true, "105": true} // 白 灰 黄 橙 蓝
+
+func (s *Service) SetBgColor(guid, color string) error {
+	if !bgColors[color] {
+		return errors.New("不支持的底色")
+	}
+	return s.changed(s.st.SetBgColor(guid, color))
+}
+
 func (s *Service) SetStickTop(guid string, on bool) error {
 	return s.changed(s.st.SetStick(guid, on))
 }
@@ -248,6 +257,18 @@ func (s *Service) changed(err error) error {
 		s.eng.LocalChanged()
 	}
 	return err
+}
+
+// AddTable 登记一张新表格，返回写进正文的文件名。
+func (s *Service) AddTable(noteGUID string) (*ImageRef, error) {
+	guid := store.NewGUID()
+	t := time.Now()
+	// 官方命名规则：毫秒只补到两位。
+	name := fmt.Sprintf("TABLE_%s%02d_guid(%s)", t.Format("20060102_150405"), t.Nanosecond()/1e6, guid)
+	if err := s.st.AddTable(noteGUID, guid, name); err != nil {
+		return nil, err
+	}
+	return &ImageRef{guid, name}, nil
 }
 
 // AddImage 把图片存到本地，等引用它的正文保存后随同步上传。传入的文件名和 mime 不采用，以图片实际内容为准。

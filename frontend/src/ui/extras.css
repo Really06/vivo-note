@@ -9,7 +9,13 @@
 
 /* 查找条 */
 .find-slot { position: relative; height: 0; z-index: 4; }
-.find-bar { position: absolute; top: 8px; right: 20px; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--pop); box-shadow: var(--shadow); }
+.find-bar { position: absolute; top: 8px; right: 20px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--pop); box-shadow: var(--shadow); }
+.find-row { display: flex; align-items: center; gap: 2px; height: 40px; }
+.find-row + .find-row { gap: 6px; border-top: 1px solid var(--line); }
+.find-row .dialog-btn { min-width: 0; height: 26px; padding: 0 10px; font-size: 12px; }
+.find-row .dialog-btn:disabled { opacity: .4; }
+.case { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.case[aria-pressed="true"] { color: var(--text); }
 .find-bar input { width: 170px; height: 100%; padding: 0; border: 0; outline: 0; background: none; user-select: text; }
 .find-bar:has(input:focus) { outline: 2px solid var(--accent); }
 .find-count { min-width: 44px; padding: 0 6px; text-align: right; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -55,3 +61,59 @@
   .split-list::after { left: 0; }
   .split:hover::after, .split:focus-visible::after, .split.dragging::after { opacity: 1; }
 }
+
+/* 工具栏下拉图标、右上角操作 */
+.icon-drop { min-width: 0; padding: 0 2px 0 5px; gap: 0; }
+.icon-drop .drop-icon { display: inline-flex; }
+.icon-drop .drop-icon .icon { width: 20px; height: 20px; }
+.icon-drop > .icon { width: 13px; height: 13px; color: var(--text-2); }
+.drop-btn[aria-pressed="true"] { background: var(--accent-soft); }
+.menu-key { color: var(--text-2); font-size: 12px; margin-left: 16px; }
+.top-actions { display: flex; flex: none; gap: 2px; padding-left: 8px; border-left: 1px solid var(--line); }
+.top-actions .icon-btn { width: 30px; height: 30px; }
+.pane-main { flex: 1; min-height: 0; display: flex; }
+.pane-main .scroll { min-width: 0; }
+.list-pane .search, .list-pane .search:focus-within, .list-pane .search:has(input:not(:placeholder-shown)) { width: auto; margin: 0 12px 10px; }
+
+/* 目录 */
+.outline { width: 210px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.outline header { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 6px 0 14px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.outline-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+.outline-list .set-hint { margin: 4px 6px; }
+.outline-item { display: block; width: 100%; padding: 5px 8px; border-radius: 7px; text-align: left; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline-item:hover { background: var(--hover); }
+.outline-item.l1 { font-weight: 600; }
+.outline-item.l2 { padding-left: 20px; }
+.outline-item.l3 { padding-left: 34px; color: var(--text-2); }
+
+/* 专注模式 */
+.focus-mode .sidebar, .focus-mode .list-pane, .focus-mode .scrim, .focus-mode .split { display: none; }
+
+/* 信息框、历史版本 */
+.info { display: grid; grid-template-columns: auto 1fr; gap: 8px 20px; margin: 0; }
+.info dt { color: var(--text-2); }
+.info dd { margin: 0; user-select: text; }
+.hist { width: min(860px, calc(100vw - 48px)); height: min(640px, calc(100vh - 48px)); }
+.hist[open] { display: flex; flex-direction: column; }
+.hist-main { flex: 1; min-height: 0; display: flex; gap: 14px; }
+.hist-list { width: 210px; flex: none; overflow-y: auto; }
+.hist-item { display: flex; flex-direction: column; width: 100%; padding: 7px 10px; border-radius: 8px; text-align: left; }
+.hist-item:hover { background: var(--hover); }
+.hist-item.active { background: var(--place-active); }
+.hist-view { flex: 1; min-width: 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; background: var(--editor-bg); }
+.hist-title { margin: 0 0 10px; }
+
+/* 打印：只留标题和正文 */
+@media print {
+  html, body, #app, .shell, .card, .editor-pane, .pane-main, .scroll, .doc { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; max-width: none !important; background: #fff !important; color: #000 !important; }
+  .banners, .sidebar, .list-pane, .split, .topbar, .notice, .find-slot, .outline, .settings, .toasts, .menu, .save-state, dialog { display: none !important; }
+}
+
+.find-slot:has(~ .pane-main .outline:not([hidden])) .find-bar { right: 226px; }
+
+/* 选择表格大小 */
+.table-pick { min-width: 0; padding: 10px; }
+.table-grid { display: grid; grid-template-columns: repeat(8, 20px); gap: 3px; outline: 0; cursor: pointer; }
+.table-grid span { height: 20px; border: 1px solid var(--line); border-radius: 3px; background: var(--editor-bg); }
+.table-grid span.on { border-color: var(--accent); background: var(--accent-soft); }
+.table-size { margin-top: 8px; text-align: center; color: var(--text-2); font-size: 12px; }

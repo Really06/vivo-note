@@ -169,6 +169,15 @@ export class NoteSession {
     return true;
   }
 
+  /** 用历史版本替换当前内容并保存；编辑器重新载入。 */
+  replace(v: { title: string; content: string }): void {
+    const c = this.cur;
+    if (!c?.editable) return;
+    this.capture();
+    this.saver.put({ guid: c.note.guid, remoteRev: c.note.remoteRev, title: v.title, content: v.content });
+    this.show({ ...c.note, title: v.title, content: v.content }, false);
+  }
+
   close(): void {
     this.seq++;
     this.capture();

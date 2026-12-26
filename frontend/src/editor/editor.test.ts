@@ -143,3 +143,21 @@ it('上千待办的长文载入与编辑', () => {
   console.log(`长文单次修改 ${ms.toFixed(1)} ms`);
   expect(h.isDirty()).toBe(true);
 }, 60_000);
+
+it('格式刷：文字格式、标题级别和对齐；待办里只套文字格式', () => {
+  const { h, el } = setup('<p htype="h2" style="text-align: center;"><strong><span style="font-size: 20px;"><span vcolor="red">标题</span></span></strong></p><p style="text-align: left;"><span style="font-size: 16px;">正文</span></p><vnote-todo><todo-item done="false"><span style="font-size: 16px;">待办</span></todo-item></vnote-todo>');
+  const at = (text: string) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) if (w.currentNode.textContent === text) break;
+    el.querySelector<HTMLElement>('.vn-editor')!.focus();
+    getSelection()!.setBaseAndExtent(w.currentNode, 0, w.currentNode, text.length);
+    document.dispatchEvent(new Event('selectionchange'));
+  };
+  h.run({ type: 'pasteFormat' });
+  expect(h.isDirty()).toBe(false); // 还没复制过格式
+  at('标题'); h.run({ type: 'copyFormat' });
+  at('正文'); h.run({ type: 'pasteFormat' });
+  expect(h.getHTML()).toContain('<p style="text-align: center;" htype="h2"><strong><span style="font-size: 20px;"><span vcolor="red">正文</span></span></strong></p>');
+  at('待办'); h.run({ type: 'pasteFormat' });
+  expect(h.getHTML()).toMatch(/<todo-item[^>]*done="false"[^>]*><strong><span style="font-size: 20px;"><span vcolor="red">待办/);
+});

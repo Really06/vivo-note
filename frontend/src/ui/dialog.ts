@@ -53,3 +53,14 @@ export function openDialog(o: Options, submit: (value: string) => Promise<unknow
   el.showModal();
   if (input) { input.focus(); input.select(); } else cancel.focus();
 }
+
+/** 只读信息框。 */
+export function openInfo(title: string, rows: [string, string][]): void {
+  const ok = h('button', { class: 'dialog-btn main', attrs: { type: 'button' }, on: { click: () => el.close() } }, '关闭');
+  const el = h('dialog', { class: 'dialog' }, h('h2', {}, title),
+    h('dl', { class: 'info' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])), h('div', { class: 'dialog-foot' }, ok));
+  el.addEventListener('close', () => el.remove());
+  document.body.append(el);
+  el.showModal();
+  ok.focus();
+}

@@ -42,6 +42,9 @@ TrashNote(guid) RestoreNote(guid) MoveNote(guid, notebookGuid) SetStickTop(guid,
 CreateNotebook(name: string, parentGuid: string): Notebook   // parentGuid "" = 顶层；最多 3 级
 RenameNotebook(guid: string, name: string): void              // 同时更新所有子孙的完整名
 DeleteNotebook(guid: string): void                            // 连同子孙笔记本；笔记移到上级（顶层则为未分类），不删笔记
+SetBgColor(guid: string, color: "101"…"105"): void           // 白 灰 黄 橙 蓝
+ListHistory(guid): {guid: string; time: number; source: string}[]   GetHistory(guid, versionGuid): {title: string; content: string}
+AddTable(noteGuid): {guid: string; name: string}              // 登记表格资源，name 写进正文
 AddImage(noteGuid, name, mime, dataBase64): {guid: string; name: string}    // 先存本地，随后台同步上传
 ```
 
@@ -62,12 +65,13 @@ AddImage(noteGuid, name, mime, dataBase64): {guid: string; name: string}    // �
 ## 设置（外壳 `main.Shell`，存 `settings.json`）
 
 ```ts
-interface Settings { autostart: boolean; startHidden: boolean; lightAfterMinutes: number; hotkey: string /* 空 = 停用 */; theme: "system"|"light"|"dark"; zoom: number /* 百分比 */; rememberWindow: boolean }
+interface Settings { autostart: boolean; startHidden: boolean; lightAfterMinutes: number; hotkey: string /* 空 = 停用 */; theme: "system"|"light"|"dark"; zoom: number /* 百分比 */; rememberWindow: boolean; closeAction: "tray"|"exit"; keymap: {template: string; overrides: Record<string, string[]>} /* 见 frontend/src/keys.ts */ }
 GetSettings(): Settings
 SaveSettings(s: Settings): Settings        // 立即生效；快捷键被占用等返回中文错误，且不改动原设置
 GetAppInfo(): {version: string; dataDir: string; dbBytes: number; cacheBytes: number}
 OpenDataDir(): void
 ClearImageCache(): number                  // 返回释放的字节数；未上传的图片不清
+ExportNote(guid: string, format: "md"|"txt"): boolean  // 导出一条，取消返回 false
 ExportNotes(): string                      // 选择目录后导出为 Markdown，返回目录；取消返回 ""。进度事件 export {done,total}
 SaveImage(guid: string): boolean           // 另存图片，取消返回 false
 ```

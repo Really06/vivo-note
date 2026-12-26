@@ -1,4 +1,5 @@
 import type { Notebook, NotebookList, Scope, State } from '../api';
+import { tip } from '../keys';
 import { h, icon, iconButton, type IconName } from './dom';
 
 export interface Place { scope: Scope; notebookGuid?: string }
@@ -43,12 +44,12 @@ export class Sidebar {
   readonly el: HTMLElement;
 
   constructor(private cb: Callbacks) {
-    this.syncBtn = iconButton('sync', '立即同步', () => cb.sync());
+    this.syncBtn = tip(iconButton('sync', '立即同步', () => cb.sync()), '立即同步', 'sync');
     const user = iconButton('user', '账号', () => cb.account(user));
     user.setAttribute('aria-haspopup', 'menu');
     this.el = h('nav', { class: 'sidebar', attrs: { 'aria-label': '笔记本' } },
       this.list, this.bottom, h('div', { class: 'sidebar-foot' }, this.dot, this.status, this.syncBtn, user,
-        iconButton('gear', '设置 (Ctrl+,)', () => cb.settings())));
+        tip(iconButton('gear', '设置', () => cb.settings()), '设置', 'settings')));
   }
 
   render(data: NotebookList, current: Place): void {

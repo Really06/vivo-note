@@ -90,6 +90,21 @@ export const schema = new Schema({
           ['span', a.text ?? '']];
       },
     },
+    // 官方格式没有合并单元格和列宽；colspan 等只是 prosemirror-tables 要求的固定值，不保存。含这类属性的表格整体走 raw
+    table: {
+      group: 'block', content: 'table_row+', tableRole: 'table', isolating: true, attrs: { filename: { default: null }, extra: { default: null } },
+      toDOM: () => ['div', { class: 'vn-table' }, ['table', ['tbody', 0]]],
+    },
+    table_row: { content: 'table_cell+', tableRole: 'row', attrs: { extra: { default: null } }, toDOM: () => ['tr', 0] },
+    table_cell: {
+      content: 'cell_line+', tableRole: 'cell', isolating: true,
+      attrs: { extra: { default: null }, colspan: { default: 1 }, rowspan: { default: 1 }, colwidth: { default: null } }, toDOM: () => ['td', 0],
+    },
+    /** 单元格里的一行。p：true 原文有 <p> 包裹；false 只有一行时不包裹；null 原文是夹在 <p> 之间的裸文字。 */
+    cell_line: {
+      content: 'inline*', attrs: { ...textAttrs, p: { default: false }, extra: { default: null } },
+      toDOM: n => ['div', blockAttrs({ align: n.attrs.extra?.style['text-align'], extra: n.attrs.extra }, { class: 'vn-line' }), 0],
+    },
     raw: { group: 'block', atom: true, attrs: { html: {} }, toDOM: n => card(n.attrs.html, 'div') },
     raw_inline: { group: 'inline', inline: true, atom: true, attrs: { html: {} }, toDOM: n => card(n.attrs.html, 'span') },
     /** 夹在文字之间的空格式标签（如 <span vcolor="red"></span>），不可见，只为原样保留。 */
@@ -134,6 +149,7 @@ export const sizeMark = (size: string): Mark => schema.marks.font_size.create({ 
 /** 该行为空时，输入文字应带上的标记。 */
 export function emptyMarks(block: Node): readonly Mark[] {
   if (block.attrs.empty) return block.attrs.empty.map((j: unknown) => schema.markFromJSON(j as object));
+  if (block.type === schema.nodes.cell_line) return []; // 单元格里是不带格式的纯文字
   const size = HEADING_SIZE[block.attrs.htype];
   return size ? [schema.marks.strong.create(), sizeMark(size)] : [sizeMark(DEFAULT_SIZE)];
 }

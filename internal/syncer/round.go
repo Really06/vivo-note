@@ -348,7 +348,7 @@ func (e *Engine) pushStep(ctx context.Context, api vivo.API, n *store.Note, once
 			return false, err
 		}
 		return false, errRepull
-	case n.IsNew() || n.Dirty&(store.DirtyText|store.DirtyStick) != 0:
+	case n.IsNew() || n.Dirty&(store.DirtyText|store.DirtyStick|store.DirtyBg) != 0:
 		return e.pushFields(ctx, api, n, base)
 	case n.Dirty&store.DirtyBook != 0 && normal:
 		if once["move"+n.GUID] {
@@ -372,7 +372,7 @@ func (e *Engine) pushStep(ctx context.Context, api vivo.API, n *store.Note, once
 // pushFields 新建笔记，或更新标题、正文、置顶。
 func (e *Engine) pushFields(ctx context.Context, api vivo.API, n *store.Note, base int64) (more bool, err error) {
 	var cs vivo.ChangeSet
-	fields := n.Dirty & (store.DirtyText | store.DirtyStick)
+	fields := n.Dirty & (store.DirtyText | store.DirtyStick | store.DirtyBg)
 	if n.Dirty&store.DirtyContent != 0 {
 		// 图片必须全部上传成功，才能推送引用它们的正文。
 		rs, err := e.st.UnsentResources(n)
@@ -384,6 +384,9 @@ func (e *Engine) pushFields(ctx context.Context, api vivo.API, n *store.Note, ba
 				if err := e.upload(ctx, api, &r); err != nil {
 					return false, err
 				}
+			}
+			if r.Category == store.CategoryTable {
+				r.ClientType = "table"
 			}
 			cs.CreateResources = append(cs.CreateResources, r.Resource)
 		}
@@ -487,6 +490,9 @@ func updatePatch(n *store.Note) vivo.NotePatch {
 	}
 	if n.Dirty&store.DirtyStick != 0 {
 		p["stickTop"], p["stickTopTime"], p["attrUpdateTime"] = b2i(n.Stick), n.StickTime, time.Now().UnixMilli()
+	}
+	if n.Dirty&store.DirtyBg != 0 {
+		p["bgColor"], p["attrUpdateTime"] = numOrStr(n.BgColor), time.Now().UnixMilli()
 	}
 	return p
 }

@@ -78,7 +78,7 @@ test('右键置顶、回收站只有恢复', async () => {
 });
 
 test('新建笔记后光标在标题', async () => {
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true }));
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true }));
   await ready(() => { expect(document.activeElement).toBe(title()); expect(title().value).toBe(''); });
   expect(rows().some((r) => r.textContent!.includes('无标题') && r.classList.contains('selected'))).toBe(true);
 });
@@ -117,7 +117,7 @@ test('笔记本：新建、同名报错留在对话框、改名、删除后笔�
 });
 
 const list = () => $('.note-list');
-const press = (el: Element, key: string, more: KeyboardEventInit = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }));
+const press = (el: Element, key: string, more: KeyboardEventInit = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key === ',' ? 'Comma' : key, bubbles: true, cancelable: true, ...more }));
 const click = (guid: string, more: MouseEventInit = {}) => row(guid)!.dispatchEvent(new MouseEvent('click', { bubbles: true, ...more }));
 const picked = () => rows().filter((r) => r.classList.contains('selected')).map((r) => r.dataset.guid);
 const toastText = () => document.querySelector('.toast')?.textContent ?? '';
@@ -301,4 +301,66 @@ test('分栏：方向键调整并记住，双击恢复', () => {
   expect([s.getAttribute('aria-valuenow'), localStorage.getItem('width-list')]).toEqual(['290', '290']);
   s.dispatchEvent(new MouseEvent('dblclick'));
   expect($('.shell').style.getPropertyValue('--list-w')).toBe('280px');
+});
+
+test('MCP：开关、范围勾选、撤销', async () => {
+  const click = (s: string) => $(s).click();
+  click('[title^="设置"]');
+  await ready(() => expect($('.settings').hidden).toBe(false));
+  [...document.querySelectorAll<HTMLElement>('.set-tab')].find((b) => b.textContent === 'MCP')!.click();
+  await ready(() => expect($('[data-key="mcp-enabled"]').getAttribute('aria-checked')).toBe('false'));
+  click('[data-key="mcp-enabled"]');
+  await ready(() => expect($('[data-key="mcp-enabled"]').getAttribute('aria-checked')).toBe('true'));
+  click('[data-key="开放范围-except"]');
+  await ready(() => expect($<HTMLInputElement>('[data-key="book-0"]').checked).toBe(false)); // 换方式时不沿用旧的勾选
+  click('[data-key="book-0"]');
+  await ready(() => expect($('.settings').textContent).toContain('已勾选 1 个，这些笔记本不开放'));
+  click('[data-key="undo-1"]');
+  await ready(() => expect(document.querySelector('[data-key="undo-1"]')).toBeNull());
+  click('[title^="关闭设置"]');
+});
+
+test('外部修改的确认框：刚弹出时不能点允许，回应后关闭', async () => {
+  (mock() as unknown as { confirm(): void }).confirm();
+  await ready(() => expect($('.confirm').textContent).toContain('想修改这条笔记的文字'));
+  expect((button('允许') as HTMLButtonElement).disabled).toBe(true);
+  await ready(() => expect((button('允许') as HTMLButtonElement).disabled).toBe(false));
+  button('允许').click();
+  await ready(() => expect(document.querySelector('.confirm')).toBeNull());
+});
+
+test('快捷键：Ctrl+D 建待办、改键、切换模板', async () => {
+  const press = (code: string, on: Element, mods: KeyboardEventInit = { ctrlKey: true }) => {
+    const e = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...mods });
+    on.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  press('KeyN', document.body);
+  await ready(() => { expect(document.activeElement).toBe(title()); expect(title().value).toBe(''); });
+  const editor = () => $('.vn-editor');
+  expect(press('KeyD', title())).toBe(false); // 标题里不生效
+  editor().focus();
+  expect(press('KeyD', editor())).toBe(true);
+  expect(editor().querySelectorAll('.vn-check')).toHaveLength(1);
+  press('Enter', editor());
+  expect($('.vn-todo-item').dataset.done).toBe('true');
+  expect($('[data-action="todo"]').title).toBe('待办 (Ctrl+D)');
+
+  const tab = async () => {
+    $('[data-action="settings"]').click();
+    await ready(() => expect($('.settings').hidden).toBe(false));
+    [...document.querySelectorAll<HTMLElement>('.set-tab')].find((b) => b.textContent === '快捷键')!.click();
+  };
+  await tab();
+  $('[data-key="add-divider"]').click();
+  press('KeyD', $('[data-key="add-divider"]'));
+  await ready(() => expect($('[data-action="divider"]').title).toBe('分割线 (Ctrl+D)'));
+  expect($('[data-action="todo"]').title).toBe('待办');
+  $('[data-key="快捷键模板-notion"]').click();
+  await ready(() => expect($('[data-action="todo"]').title).toBe('待办 (Ctrl+Shift+4)'));
+  button('撤销').click();
+  await ready(() => expect($('[data-action="divider"]').title).toBe('分割线 (Ctrl+D)'));
+  $('[data-key="keys-reset"]').click();
+  await ready(() => expect($('[data-action="todo"]').title).toBe('待办 (Ctrl+D)'));
+  $('[title^="关闭设置"]').click();
 });

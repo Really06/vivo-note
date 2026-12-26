@@ -1,7 +1,7 @@
 // 浏览器开发用的假后端，内容全部虚构，生产构建不包含。
 // 地址参数：?mock=login | relogin | offline | firstsync | empty
 // 控制台：mock.state({...})、mock.remoteEdit(guid?)、mock.failSave(true)、mock.failOn('笔记 guid', …)
-import type { Backend, Draft, EventMap, NoteDetail, NoteItem, NoteQuery, Notebook, Settings, State } from './api';
+import type { Backend, Draft, EventMap, NoteDetail, NoteItem, NoteQuery, Notebook, Settings, State, AgentCall, AgentConfig, AgentConfirm, AgentStatus } from './api';
 import { findAll } from './search';
 
 const DAY = 86_400_000;
@@ -76,9 +76,13 @@ export function createMock(): Backend {
     pending: mode === 'offline' ? 2 : 0, lastSync: mode === 'login' || mode === 'firstsync' ? 0 : now - 60_000, error: '',
     ...(mode === 'firstsync' ? { firstSync: { done: 37, total: 264 } } : {}),
   };
-  let settings: Settings = { autostart: false, startHidden: true, lightAfterMinutes: 5, hotkey: 'Ctrl+Alt+N', theme: 'system', zoom: 100, rememberWindow: true };
+  let settings: Settings = { autostart: false, startHidden: true, closeAction: 'tray', lightAfterMinutes: 5, hotkey: 'Ctrl+Alt+N', theme: 'system', zoom: 100, rememberWindow: true, keymap: { template: 'vivo', overrides: {} } };
+  let agentStatus: AgentStatus = { config: { enabled: mode === 'mcp', level: 'basic', scope: 'only', notebooks: ['0'] }, running: true, clients: [{ name: 'claude-code', since: now }], grants: 2, error: '' };
+  const agentCalls: AgentCall[] = ([['search_notes', '', '搜索笔记，找到 3 条', 'ok'], ['edit_note', '周末采购清单', '修改文字', 'ok'], ['organize_note', '湖边散步', '移入最近删除', 'denied'], ['append_to_note', '项目周会要点', '末尾追加', 'error']] as const)
+    .map(([tool, title, summary, result], i) => ({ id: String(i), time: now - i * 600_000, client: 'claude-code', tool, title, summary, result, message: result === 'error' ? '笔记已变化，未执行' : '', undoable: result === 'ok' && !!title, undone: false }));
+  let confirms: AgentConfirm[] = [];
   const pictures = new Map<string, string>();
-  const listeners: { [K in keyof EventMap]: ((d: EventMap[K]) => void)[] } = { state: [], 'prepare-close': [], 'open-settings': [], export: [], 'notes-changed': [] };
+  const listeners: { [K in keyof EventMap]: ((d: EventMap[K]) => void)[] } = { state: [], 'prepare-close': [], 'open-settings': [], 'agent-status': [], 'agent-confirm': [], 'agent-call': [], 'agent-flush': [], export: [], 'notes-changed': [] };
   const changed = (...guids: string[]) => setTimeout(() => listeners['notes-changed'].forEach((f) => f({ guids })), 20);
   const setState = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.state.forEach((f) => f(state)); };
   let failSave = false;
@@ -180,6 +184,21 @@ export function createMock(): Backend {
     'Shell.ClearImageCache': () => 80_000_000,
     'Shell.ExportNotes': () => 'C:\\示例',
     'Shell.SaveImage': () => true,
+    'Panel.GetStatus': () => agentStatus,
+    'Panel.SaveConfig': (config: AgentConfig) => agentStatus = { ...agentStatus, config, running: config.enabled },
+    'Panel.ClearGrants': () => { agentStatus = { ...agentStatus, grants: 0 }; },
+    'Panel.ListCalls': (offset: number, limit: number) => ({ items: agentCalls.slice(offset, offset + limit), total: agentCalls.length }),
+    'Panel.UndoCall': (id: string) => { agentCalls.find((c) => c.id === id)!.undone = true; },
+    'Panel.ClearCalls': () => { agentCalls.length = 0; },
+    'Panel.PendingConfirms': () => confirms,
+    'Panel.AnswerConfirm': (id: string) => { confirms = confirms.filter((c) => c.id !== id); },
+    'Panel.ClientConfigs': () => ['Claude Code', 'Codex', 'Antigravity', 'T3 Code'].map((name) => ({ name, hint: `${name} 的接入说明`, text: 'claude mcp add --scope user vivonote -- "C:\\示例\\VivoNote.exe" mcp' })),
+    'Panel.FlushDone': () => {},
+    AddTable: () => { const guid = crypto.randomUUID(); return { guid, name: `TABLE_20261225_12000000_guid(${guid})` }; },
+    SetBgColor: (guid: string, bgColor: string) => patch(guid, { bgColor }),
+    ListHistory: () => [1, 26, 80].map((h, i) => ({ guid: `h${i}`, time: now - h * 3_600_000, source: i ? '手机' : '电脑' })),
+    GetHistory: (guid: string, v: string) => ({ title: must(guid).title, content: `<p><span style="font-size: 16px;">版本 ${v} 的内容</span></p>` }),
+    'Shell.ExportNote': () => true,
     AddImage: (noteGuid: string, name: string, mime: string, data: string) => {
       const guid = crypto.randomUUID();
       pictures.set(guid, `data:${mime};base64,${data}`);
@@ -191,6 +210,10 @@ export function createMock(): Backend {
   Object.assign(window, {
     mock: {
       state: setState,
+      confirm: () => {
+        confirms = [{ id: 'c1', client: 'claude-code', action: 'edit', noteGuid: 'note-1', title: '周末采购清单', deadline: Date.now() + 120_000, detail: [{ label: '标题', before: '周末采购清单', after: '周末采购清单（已核对）' }, { label: '文字', before: '记得带购物袋', after: '记得带购物袋和保温袋' }] }];
+        listeners['agent-confirm'].forEach((f) => f(null));
+      },
       failSave: (on: boolean) => { failSave = on; },
       failOn: (...guids: string[]) => { failOn = guids; },
       remoteEdit: (guid = 'note-1') => {

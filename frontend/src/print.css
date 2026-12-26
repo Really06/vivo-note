@@ -1,0 +1,35 @@
+/* 打印和 PDF 的版式，独立于界面样式。正文基础样式沿用 editor.css，这里只做纸面调整。 */
+:root {
+  color-scheme: light;
+  --vn-text: #1f1f1f; --vn-text-done: #8e8e93; --vn-marker: #6b6e73; --vn-link: #1f5fa8;
+  --vn-todo: #d9a900; --vn-todo-tick: #fff; --vn-divider: #cfd2d7; --vn-border: #d3d6da; --vn-card: #f4f5f6; --vn-text-weak: #6b6e73;
+  --vc-black: #1f1f1f; --vc-gray: #4c4c4c; --vc-lightgray: #9a9a9a; --vc-red: #d93a44; --vc-orange: #d9741f; --vc-yellow: #c79a12;
+  --vc-green: #3f9743; --vc-blue: #2f8fd8; --vc-darkblue: #162266; --vc-purple: #9c34c4;
+  --vm-red: #fbd3d6; --vm-yellow: #fdeb9a; --vm-blue: #cfe8fb; --vm-green: #cdebd8; --vm-black: #e4e4e4;
+}
+@page { size: A4; margin: 20mm 19mm 18mm; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html, body { margin: 0; background: #fff; }
+body { font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; color: var(--vn-text); }
+.print-title { margin: 0 0 7mm; font-size: 20pt; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; break-after: avoid; }
+
+/* 屏幕字号按 0.7 换算成磅：16px 正文 → 11pt */
+.vn-editor { zoom: .92; min-height: 0; line-height: 1.7; }
+.vn-editor p { min-height: 1.7em; orphans: 2; widows: 2; }
+.vn-editor [data-htype] { break-after: avoid; }
+.vn-editor .vn-todo { margin: 6px 0; }
+.vn-editor .vn-todo-item, .vn-editor li, .vn-editor tr, .vn-editor .vn-image, .vn-editor .vn-card { break-inside: avoid; }
+.vn-editor .vn-image img { max-height: 235mm; border-radius: 4px; }
+.vn-editor .vn-check { border-width: 1.2px; }
+.vn-editor .vn-divider { height: 22px; }
+.vn-editor .vn-divider::before, .vn-editor .vn-divider::after { border-top-width: .5px; }
+.vn-editor .vn-table { overflow: visible; margin: 10px 0; padding: 0 1px; }
+.vn-editor .vn-table table { width: 100%; min-width: 0; }
+.vn-editor .vn-table td { min-width: 0; border-width: .5px; }
+.vn-editor .vn-table thead { display: table-header-group; }
+
+/* 走系统打印对话框时：纸张边距为 0，浏览器就不会加日期、网址等页眉页脚；用每页重复的表头表尾留白 */
+.paged { width: 100%; border-collapse: collapse; }
+.paged > thead td { height: 20mm; }
+.paged > tfoot td { height: 18mm; }
+.paged > tbody > tr > td { padding: 0 19mm; }

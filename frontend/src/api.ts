@@ -103,6 +103,7 @@ export const api = {
   listHistory: async (guid: string) => (await call<HistoryItem[] | null>('ListHistory', guid)) ?? [],
   getHistory: (guid: string, version: string) => call<{ title: string; content: string }>('GetHistory', guid, version),
   exportNote: (guid: string, format: 'md' | 'txt') => call<boolean>('Shell.ExportNote', guid, format),
+  exportPDF: (guid: string, html: string) => call<boolean>('Shell.ExportPDF', guid, html),
   getViewState: () => call<ViewState>('Shell.GetViewState'),
   getSettings: () => call<Settings>('Shell.GetSettings'),
   saveSettings: (s: Settings) => call<Settings>('Shell.SaveSettings', s),

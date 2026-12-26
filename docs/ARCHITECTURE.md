@@ -72,6 +72,7 @@ GetAppInfo(): {version: string; dataDir: string; dbBytes: number; cacheBytes: nu
 OpenDataDir(): void
 ClearImageCache(): number                  // 返回释放的字节数；未上传的图片不清
 ExportNote(guid: string, format: "md"|"txt"): boolean  // 导出一条，取消返回 false
+ExportPDF(guid: string, html: string): boolean   // html 由 frontend/src/print.ts 排好版，用系统 Edge 在后台转成 PDF
 ExportNotes(): string                      // 选择目录后导出为 Markdown，返回目录；取消返回 ""。进度事件 export {done,total}
 SaveImage(guid: string): boolean           // 另存图片，取消返回 false
 ```

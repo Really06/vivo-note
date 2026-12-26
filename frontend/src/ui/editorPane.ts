@@ -215,6 +215,7 @@ export class EditorPane implements SessionView {
   }
 
   run(cmd: Command): void { this.editor.run(cmd); }
+  get bodyElement(): HTMLElement { return this.body.querySelector<HTMLElement>('.vn-editor')!; }
   textLength(): number { return this.editor.textLength(); }
   /** 选好大小后插入表格。 */
   pickTable(at: HTMLElement): void {

@@ -103,11 +103,6 @@
 .hist-view { flex: 1; min-width: 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; background: var(--editor-bg); }
 .hist-title { margin: 0 0 10px; }
 
-/* 打印：只留标题和正文 */
-@media print {
-  html, body, #app, .shell, .card, .editor-pane, .pane-main, .scroll, .doc { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; max-width: none !important; background: #fff !important; color: #000 !important; }
-  .banners, .sidebar, .list-pane, .split, .topbar, .notice, .find-slot, .outline, .settings, .toasts, .menu, .save-state, dialog { display: none !important; }
-}
 
 .find-slot:has(~ .pane-main .outline:not([hidden])) .find-bar { right: 226px; }
 

@@ -6,6 +6,7 @@ import { watchConfirms } from './ui/agentConfirm';
 import { Banner } from './ui/banner';
 import { batchText, runBatch } from './ui/batch';
 import { openDialog, openInfo } from './ui/dialog';
+import { printDocument, printNote } from './print';
 import { fullTime } from './ui/format';
 import { openHistory } from './ui/history';
 import { h, icon, iconButton, type IconName } from './ui/dom';
@@ -325,7 +326,11 @@ function moreMenu(at: HTMLElement): void {
       '-' as const,
       { label: '导出为 Markdown…', icon: 'export' as const, run: () => void saved().then(() => exportOne(note.guid, 'md')) },
       { label: '导出为纯文本…', icon: 'export' as const, run: () => void saved().then(() => exportOne(note.guid, 'txt')) },
-      { label: '打印或存为 PDF…', icon: 'print' as const, run: () => { session.capture(); setTimeout(() => window.print(), 100); } },
+      { label: '导出为 PDF…', icon: 'export' as const, run: () => void saved().then(() => attempt('导出', async () => {
+        toast('正在准备…');
+        if (await api.exportPDF(note.guid, printDocument(pane.getTitle().trim(), pane.bodyElement))) toast('已导出 PDF');
+      })) },
+      { label: '打印…', icon: 'print' as const, run: () => void attempt('打印', () => printNote(pane.getTitle().trim(), pane.bodyElement)) },
     ] : []),
     '-',
     ...noteItems([note], at),

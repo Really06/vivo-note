@@ -199,6 +199,7 @@ export function createMock(): Backend {
     ListHistory: () => [1, 26, 80].map((h, i) => ({ guid: `h${i}`, time: now - h * 3_600_000, source: i ? '手机' : '电脑' })),
     GetHistory: (guid: string, v: string) => ({ title: must(guid).title, content: `<p><span style="font-size: 16px;">版本 ${v} 的内容</span></p>` }),
     'Shell.ExportNote': () => true,
+    'Shell.ExportPDF': () => true,
     AddImage: (noteGuid: string, name: string, mime: string, data: string) => {
       const guid = crypto.randomUUID();
       pictures.set(guid, `data:${mime};base64,${data}`);
